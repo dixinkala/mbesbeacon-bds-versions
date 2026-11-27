@@ -1,0 +1,33 @@
+name: Validate manifest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: 校验 versions.json
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 校验清单结构与排序
+        run: python scripts/update_versions.py --check
+
+      - name: 单元测试
+        run: python -m unittest discover -s tests -v
+
+      - name: 语法检查
+        run: python -m compileall -q scripts tests

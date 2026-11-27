@@ -1,0 +1,43 @@
+name: Update version manifest
+
+on:
+  schedule:
+    # 每 6 小时检查一次官方 links API（避开整点，减少与其它任务争抢）
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-versions
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: 拉取官方版本并提交
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 更新 versions.json
+        run: python scripts/update_versions.py
+
+      - name: 有变化则提交
+        run: |
+          if git diff --quiet -- versions.json; then
+            echo "清单无变化，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add versions.json
+          git commit -m "chore: 更新 BDS 版本清单"
+          git push

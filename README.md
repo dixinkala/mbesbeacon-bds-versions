@@ -1,0 +1,103 @@
+# mbesbeacon-bds-versions
+
+MbesBeacon 使用的 **Minecraft 基岩版专用服务器（BDS）版本清单**，由 GitHub Actions 自动更新。
+
+供 [MbesBeacon](https://github.com/dixinkala/MbesBeacon-Minecraft-Bedrock-Server) 作为版本列表数据源使用，
+替代对第三方社区仓库的运行时依赖。
+
+## 文件
+
+| 文件 | 说明 |
+|---|---|
+| [`versions.json`](versions.json) | 版本清单（程序读取的就是它） |
+| [`scripts/update_versions.py`](scripts/update_versions.py) | 更新/校验脚本，仅用标准库 |
+| `.github/workflows/update.yml` | 每 6 小时 + 手动触发，拉官方接口并提交 |
+| `.github/workflows/validate.yml` | push / PR 时校验结构与排序 |
+
+## 数据来源
+
+只使用**官方接口**：
+
+```
+https://net-secondary.web.minecraft-services.net/api/v1.0/download/links
+```
+
+该接口返回 4 个 BDS 下载链接（Windows / Linux × 稳定版 / 预览版），版本号在 URL 中：
+
+```
+https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.26.66.1.zip
+https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-server-1.26.70.26.zip
+```
+
+官方接口只提供**当前**稳定版与预览版，不提供历史版本列表。因此本清单是**累积式**的：
+
+- 首次初始化时使用当时的公开版本清单作为种子
+- 之后每次运行把新出现的版本并入，历史版本只增不减
+- 因此清单不会因为官方接口变化而"丢掉"旧版本
+
+## 清单结构
+
+```jsonc
+{
+  "schema": 1,
+  "generated_at": "2026-11-27T12:34:56Z",   // 仅在有变化时更新
+  "cdn_root": "https://www.minecraft.net/bedrockdedicatedserver",
+  "windows": {
+    "stable": "1.26.66.1",                   // 当前稳定版
+    "preview": "1.26.70.26",                 // 当前预览版（可能为空）
+    "versions": ["1.6.0.15", "..."],         // 所有已知稳定版（升序）
+    "preview_versions": ["1.26.70.26", "..."]// 所有已知预览版（升序）
+  },
+  "linux": { /* 同 windows */ }
+}
+```
+
+约束（CI 会校验）：
+
+- `schema` 固定为 `1`
+- `generated_at` 为 `YYYY-MM-DDTHH:MM:SSZ`（UTC）
+- `versions` / `preview_versions` 去重、按版本号数值升序
+- `stable` 必须在 `versions` 中；`preview`（非空时）必须在 `preview_versions` 中
+
+> 与 Bedrock-OSS 的清单结构保持兼容，字段名一致，方便客户端直接切换数据源。
+
+## 使用
+
+### 程序侧
+
+```python
+url = "https://raw.githubusercontent.com/dixinkala/mbesbeacon-bds-versions/main/versions.json"
+```
+
+### 本地更新
+
+```bash
+python scripts/update_versions.py            # 拉官方接口，并入并写回
+python scripts/update_versions.py --dry-run  # 只看会变什么
+python scripts/update_versions.py --check    # 只校验现有清单
+```
+
+### 手动补一个版本
+
+直接编辑 `versions.json`，把版本号按升序插入对应数组，并把 `generated_at` 改成当前 UTC 时间，
+然后运行 `python scripts/update_versions.py --check` 确认通过。
+
+### 重新播种
+
+如果清单需要从外部快照重建：
+
+```bash
+python scripts/update_versions.py --seed https://example.com/versions.json
+```
+
+种子只用于合并，不会被整体覆盖；已有版本不会丢失。
+
+## 更新节奏
+
+- 定时：每 6 小时（`cron: 17 */6 * * *`）
+- 手动：Actions → **Update version manifest** → Run workflow
+- 无变化时不产生提交（`generated_at` 不会空转）
+
+## 许可
+
+[MIT](LICENSE)。版本号与下载地址归 Mojang / Microsoft 所有，本仓库只做汇总。
