@@ -11,7 +11,7 @@ MbesBeacon 使用的 **Minecraft 基岩版专用服务器（BDS）版本清单**
 |---|---|
 | [`versions.json`](versions.json) | 版本清单（程序读取的就是它） |
 | [`scripts/update_versions.py`](scripts/update_versions.py) | 更新/校验脚本，仅用标准库 |
-| `.github/workflows/update.yml` | 每 6 小时 + 手动触发，拉官方接口并提交 |
+| `.github/workflows/update.yml` | 每小时 + 手动触发，拉官方接口并提交 |
 | `.github/workflows/validate.yml` | push / PR 时校验结构与排序 |
 
 ## 数据来源
@@ -94,7 +94,7 @@ python scripts/update_versions.py --seed https://example.com/versions.json
 
 ## 更新节奏
 
-- 定时：每 6 小时（`cron: 17 */6 * * *`）
+- 定时：每小时（`cron: 17 * * * *`）
 - 手动：Actions → **Update version manifest** → Run workflow
 - 无变化时不产生提交（`generated_at` 不会空转）
 
