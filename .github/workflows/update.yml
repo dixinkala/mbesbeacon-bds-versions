@@ -2,8 +2,8 @@ name: Update version manifest
 
 on:
   schedule:
-    # 每 6 小时检查一次官方 links API（避开整点，减少与其它任务争抢）
-    - cron: "17 */6 * * *"
+    # 每小时检查一次官方 links API（避开整点，减少与其它任务争抢）
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
