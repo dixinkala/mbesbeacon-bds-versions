@@ -11,3 +11,7 @@ Thumbs.db
 # 脚本临时文件
 *.tmp
 versions.json.*.tmp
+
+# Cloudflare Worker
+cloudflare-worker/node_modules/
+cloudflare-worker/.wrangler/
