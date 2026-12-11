@@ -10,9 +10,11 @@ MbesBeacon 使用的 **Minecraft 基岩版专用服务器（BDS）版本清单**
 | 文件 | 说明 |
 |---|---|
 | [`versions.json`](versions.json) | 版本清单（程序读取的就是它） |
+| `windows/`、`windows_preview/`、`linux/`、`linux_preview/` | 每版本元数据（与上游同构，含 download_url/sha1 等） |
 | [`scripts/update_versions.py`](scripts/update_versions.py) | 更新/校验脚本，仅用标准库 |
-| `.github/workflows/update.yml` | 每小时 + 手动触发，拉官方接口并提交 |
-| `.github/workflows/validate.yml` | push / PR 时校验结构与排序 |
+| [`scripts/sync_metadata.py`](scripts/sync_metadata.py) | 回填/校验 per-version 元数据 |
+| `.github/workflows/update.yml` | 定时 + 手动触发，拉官方接口并提交 |
+| `.github/workflows/validate.yml` | push / PR 时校验结构、排序与元数据 |
 | [`cloudflare-worker/`](cloudflare-worker/) | 外部每小时触发器（GitHub schedule 被限流时使用） |
 
 ## 数据来源
@@ -82,6 +84,19 @@ python scripts/update_versions.py --check    # 只校验现有清单
 
 直接编辑 `versions.json`，把版本号按升序插入对应数组，并把 `generated_at` 改成当前 UTC 时间，
 然后运行 `python scripts/update_versions.py --check` 确认通过。
+
+### 同步 per-version 元数据
+
+`windows/<version>.json` 等文件保存 `download_url`、`sha1`、`size_in_bytes`、
+`release_notes` 等字段，结构与上游 Bedrock-OSS 仓库一致。一次回填：
+
+```bash
+git clone --depth 1 https://github.com/Bedrock-OSS/BDS-Versions.git ../BDS-Versions
+python scripts/sync_metadata.py --source ../BDS-Versions
+python scripts/sync_metadata.py --check
+```
+
+日常更新只为当前 stable/preview 补最小元数据；已有文件不会被覆盖。
 
 ### 重新播种
 

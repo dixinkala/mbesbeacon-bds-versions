@@ -98,7 +98,9 @@ def discover_versions() -> dict:
         match = URL_VERSION_RE.search(link.get("downloadUrl") or "")
         if not match:
             continue
-        found[platform]["preview" if preview else "stable"] = match.group(1)
+        kind_name = "preview" if preview else "stable"
+        found[platform][kind_name] = match.group(1)
+        found[platform][f"{kind_name}_url"] = link.get("downloadUrl") or ""
     for platform in PLATFORMS:
         if "stable" not in found[platform]:
             raise ManifestError(f"links API 未返回 {platform} 稳定版下载链接")
@@ -129,8 +131,20 @@ def load_manifest(path: pathlib.Path = VERSIONS_FILE) -> dict:
     return data
 
 
-def apply_updates(manifest: dict, stable_map: dict, preview_map: dict, extra: dict | None = None) -> dict:
-    """把 stable/preview 与额外的历史版本列表并入清单（不修改入参）。"""
+def apply_updates(
+    manifest: dict,
+    stable_map: dict,
+    preview_map: dict,
+    extra: dict | None = None,
+    *,
+    clear_missing_preview: bool = False,
+) -> dict:
+    """把 stable/preview 与额外的历史版本列表并入清单（不修改入参）。
+
+    ``clear_missing_preview=True`` 用于官方 links API 的更新：本次没有返回
+    preview 时清空当前 ``preview`` 指针，但保留 ``preview_versions`` 历史；
+    种子导入保持旧值，避免一次不完整的种子把当前预览版抹掉。
+    """
     result = json.loads(json.dumps(manifest))
     result.setdefault("schema", SCHEMA_VERSION)
     result.setdefault("cdn_root", CDN_ROOT)
@@ -140,7 +154,10 @@ def apply_updates(manifest: dict, stable_map: dict, preview_map: dict, extra: di
         versions = set(info.get("versions") or [])
         previews = set(info.get("preview_versions") or [])
         stable = stable_map.get(platform) or info.get("stable") or ""
-        preview = preview_map.get(platform) or info.get("preview") or ""
+        if clear_missing_preview:
+            preview = preview_map.get(platform) or ""
+        else:
+            preview = preview_map.get(platform) or info.get("preview") or ""
         if stable:
             versions.add(stable)
         if preview:
@@ -232,6 +249,44 @@ def write_manifest(manifest: dict, path: pathlib.Path = VERSIONS_FILE) -> None:
         raise
 
 
+def metadata_dir(platform: str, preview: bool) -> str:
+    return f"{platform}_preview" if preview else platform
+
+
+def write_current_metadata(manifest: dict, discovered: dict, root: pathlib.Path = ROOT) -> int:
+    """为当前 stable/preview 补齐元数据文件；已有文件不覆盖。"""
+    written = 0
+    for platform in PLATFORMS:
+        info = manifest.get(platform) or {}
+        for preview, version_key, url_key in (
+            (False, "stable", "stable_url"),
+            (True, "preview", "preview_url"),
+        ):
+            version = str(info.get(version_key) or "")
+            if not version:
+                continue
+            target = root / metadata_dir(platform, preview) / f"{version}.json"
+            if target.exists():
+                continue
+            download_url = (discovered.get(platform) or {}).get(url_key) or ""
+            if not download_url:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "version": version,
+                "platform": platform,
+                "type": "preview" if preview else "stable",
+                "download_url": download_url,
+            }
+            target.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            written += 1
+    return written
+
+
 def load_seed(source: str) -> dict:
     """读取种子清单：支持 http(s) 与本地路径。"""
     if source.startswith(("http://", "https://")):
@@ -275,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
             working,
             {platform: discovered[platform].get("stable", "") for platform in PLATFORMS},
             {platform: discovered[platform].get("preview", "") for platform in PLATFORMS},
+            clear_missing_preview=True,
         )
         validate_manifest(merged)
 
@@ -291,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         write_manifest(merged)
+        write_current_metadata(merged, discovered)
         print(
             f"已写入 {VERSIONS_FILE.name}: "
             + ", ".join(f"{p}={merged[p]['stable']}({len(merged[p]['versions'])})" for p in PLATFORMS)

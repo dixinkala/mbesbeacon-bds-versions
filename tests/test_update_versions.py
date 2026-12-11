@@ -48,6 +48,30 @@ class TestApplyUpdates(unittest.TestCase):
         mod.apply_updates(self.base, {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {})
         self.assertEqual(self.base["windows"]["versions"], [])
 
+    def test_missing_preview_clears_current_but_keeps_history(self):
+        seeded = mod.apply_updates(
+            self.base,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "1.1.0.1", "linux": "1.1.0.1"},
+        )
+        cleared = mod.apply_updates(
+            seeded,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "", "linux": ""},
+            clear_missing_preview=True,
+        )
+        self.assertEqual(cleared["windows"]["preview"], "")
+        self.assertIn("1.1.0.1", cleared["windows"]["preview_versions"])
+
+    def test_seed_keeps_existing_preview_when_missing(self):
+        seeded = mod.apply_updates(
+            self.base,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "1.1.0.1", "linux": "1.1.0.1"},
+        )
+        seeded_again = mod.apply_updates(seeded, {"windows": "1.0.0.2", "linux": "1.0.0.2"}, {})
+        self.assertEqual(seeded_again["windows"]["preview"], "1.1.0.1")
+
     def test_diff_reports_changes(self):
         after = mod.apply_updates(self.base, {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {})
         changes = mod.diff_manifests(self.base, after)
@@ -92,6 +116,23 @@ class TestWriteLoad(unittest.TestCase):
             raw = path.read_text(encoding="utf-8")
             self.assertTrue(raw.endswith("\n"))
             json.loads(raw)
+
+    def test_writes_current_metadata_only_when_missing(self):
+        manifest = mod.apply_updates(
+            mod.empty_manifest(),
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "1.1.0.1", "linux": "1.1.0.1"},
+        )
+        discovered = {
+            "windows": {"stable_url": "https://x/win.zip", "preview_url": "https://x/win-preview.zip"},
+            "linux": {"stable_url": "https://x/linux.zip", "preview_url": "https://x/linux-preview.zip"},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self.assertEqual(mod.write_current_metadata(manifest, discovered, root=root), 4)
+            self.assertTrue((root / "windows" / "1.0.0.1.json").is_file())
+            self.assertTrue((root / "windows_preview" / "1.1.0.1.json").is_file())
+            self.assertEqual(mod.write_current_metadata(manifest, discovered, root=root), 0)
 
 
 if __name__ == "__main__":

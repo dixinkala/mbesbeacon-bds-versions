@@ -26,6 +26,9 @@ jobs:
       - name: 校验清单结构与排序
         run: python scripts/update_versions.py --check
 
+      - name: 校验 per-version 元数据
+        run: python scripts/sync_metadata.py --check
+
       - name: 单元测试
         run: python -m unittest discover -s tests -v
 
