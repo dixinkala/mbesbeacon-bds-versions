@@ -2,8 +2,8 @@ name: Update version manifest
 
 on:
   schedule:
-    # 每小时检查一次官方 links API（避开整点，减少与其它任务争抢）
-    - cron: "17 * * * *"
+    # 每日兜底；每小时更新由 Cloudflare Worker 触发 workflow_dispatch
+    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -41,3 +41,14 @@ jobs:
           git add versions.json windows windows_preview linux linux_preview
           git commit -m "chore: 更新 BDS 版本清单"
           git push
+
+      - name: 失败摘要
+        if: failure()
+        run: |
+          {
+            echo "## 版本清单更新失败"
+            echo ""
+            echo "请检查 Actions 日志；常见原因：官方 API 不可用、分支保护阻止 push。"
+            echo ""
+            echo "- 运行：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"

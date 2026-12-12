@@ -110,14 +110,13 @@ python scripts/update_versions.py --seed https://example.com/versions.json
 
 ## 更新节奏
 
-- 定时：`cron: 17 * * * *`（每小时）
+- 每小时：Cloudflare Worker 调用 `workflow_dispatch`（见 [`cloudflare-worker/`](cloudflare-worker/)）
+- 每日兜底：GitHub Actions `cron: 17 4 * * *`
 - 手动：Actions → **Update version manifest** → Run workflow
 - 无变化时不产生提交（`generated_at` 不会空转）
 
-> GitHub 对公开仓库的 scheduled workflow 存在调度限流，实际可能变成约 4–6 小时
-> 才运行一次。若要保证真正的每小时更新，请部署
-> [`cloudflare-worker/`](cloudflare-worker/)：它用 Cloudflare Cron 每小时调用
-> `workflow_dispatch`，不受 GitHub schedule 限流影响。
+> GitHub 对公开仓库的 scheduled workflow 存在调度限流；因此日常每小时更新
+> 由外部 Worker 负责，GitHub 自带 schedule 只保留每日兜底。
 
 ## 许可
 

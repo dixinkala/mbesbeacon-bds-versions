@@ -18,6 +18,15 @@ cd cloudflare-worker
 npx wrangler deploy
 npx wrangler secret put GITHUB_TOKEN
 # 粘贴前面创建的 PAT
+npx wrangler secret put MANUAL_TRIGGER_TOKEN
+# 如需手动触发，设置一个随机令牌；不设置则 HTTP 入口返回 404
+```
+
+手动触发：
+
+```bash
+curl -X POST "https://mbes-manifest-cron.dexinkala.workers.dev/" \
+  -H "X-Manual-Token: <MANUAL_TRIGGER_TOKEN>"
 ```
 
 `wrangler.toml` 已配置：

@@ -21,12 +21,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import pathlib
 import re
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -74,14 +76,26 @@ def now_utc() -> str:
 
 
 def fetch_url(url: str, timeout: int = 20, attempts: int = 3) -> bytes:
+    """请求 URL；失败按指数退避重试，429 优先遵守 Retry-After。"""
     last_error = None
-    for _attempt in range(attempts):
+    for attempt in range(attempts):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc:
+        except urllib.error.HTTPError as exc:
             last_error = exc
+            delay = 1.0 * (2**attempt)
+            if exc.code == 429:
+                retry_after = (exc.headers or {}).get("Retry-After") if exc.headers else None
+                with contextlib.suppress(TypeError, ValueError):
+                    delay = min(float(retry_after), 30.0)
+            if attempt + 1 < attempts:
+                time.sleep(delay)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = exc
+            if attempt + 1 < attempts:
+                time.sleep(1.0 * (2**attempt))
     raise ManifestError(f"请求失败 {url}: {last_error}")
 
 
@@ -104,6 +118,8 @@ def discover_versions() -> dict:
     for platform in PLATFORMS:
         if "stable" not in found[platform]:
             raise ManifestError(f"links API 未返回 {platform} 稳定版下载链接")
+        if "preview" not in found[platform]:
+            print(f"提示: links API 本次未返回 {platform} 预览版，当前 preview 将被清空", file=sys.stderr)
     return found
 
 
