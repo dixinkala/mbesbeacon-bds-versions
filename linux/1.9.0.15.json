@@ -1,7 +1,8 @@
 {
-    "date": "2019-02-05T15:39:03",
-    "version": "1.9.0.15",
-    "platform": "linux",
-    "size_in_bytes": 19822009,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.9.0.15.zip"
+  "date": "2019-02-05T15:39:03",
+  "version": "1.9.0.15",
+  "platform": "linux",
+  "size_in_bytes": 19822009,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.9.0.15.zip",
+  "sha1": "fdabbab930f2cc7c68b08e1a27f2adf896da042c"
 }

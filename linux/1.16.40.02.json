@@ -1,7 +1,8 @@
 {
-    "date": "2020-09-03T18:09:05",
-    "version": "1.16.40.02",
-    "platform": "linux",
-    "size_in_bytes": 69910097,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.16.40.02.zip"
+  "date": "2020-09-03T18:09:05",
+  "version": "1.16.40.02",
+  "platform": "linux",
+  "size_in_bytes": 69910097,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.16.40.02.zip",
+  "sha1": "7bca3660da8774438201813fd3150cacbd3b3895"
 }

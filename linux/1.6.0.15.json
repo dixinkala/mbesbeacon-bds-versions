@@ -1,7 +1,8 @@
 {
-    "date": "2018-08-28T12:26:17",
-    "version": "1.6.0.15",
-    "platform": "linux",
-    "size_in_bytes": 21928697,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.6.0.15.zip"
+  "date": "2018-08-28T12:26:17",
+  "version": "1.6.0.15",
+  "platform": "linux",
+  "size_in_bytes": 21928697,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.6.0.15.zip",
+  "sha1": "3251c3ec75bf9b3aff450dab051f894dbd39a467"
 }

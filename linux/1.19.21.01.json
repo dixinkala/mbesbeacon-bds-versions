@@ -1,7 +1,8 @@
 {
-    "date": "2022-08-23T17:59:48",
-    "version": "1.19.21.01",
-    "platform": "linux",
-    "size_in_bytes": 75658119,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.19.21.01.zip"
+  "date": "2022-08-23T17:59:48",
+  "version": "1.19.21.01",
+  "platform": "linux",
+  "size_in_bytes": 75658119,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.19.21.01.zip",
+  "sha1": "da596da59cdc79730b8d1943bc0120747c90f9f0"
 }

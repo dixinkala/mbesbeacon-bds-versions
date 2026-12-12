@@ -1,7 +1,8 @@
 {
-    "date": "2022-06-22T15:48:57",
-    "version": "1.19.2.02",
-    "platform": "windows",
-    "size_in_bytes": 49342307,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.19.2.02.zip"
+  "date": "2022-06-22T15:48:57",
+  "version": "1.19.2.02",
+  "platform": "windows",
+  "size_in_bytes": 49342307,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.19.2.02.zip",
+  "sha1": "e63611a81b795b851d1368cd5ebe8deab8e50417"
 }

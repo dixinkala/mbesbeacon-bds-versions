@@ -1,7 +1,8 @@
 {
-    "date": "2021-10-27T16:04:30",
-    "version": "1.17.41.01",
-    "platform": "linux",
-    "size_in_bytes": 61477623,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.17.41.01.zip"
+  "date": "2021-10-27T16:04:30",
+  "version": "1.17.41.01",
+  "platform": "linux",
+  "size_in_bytes": 61477623,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.17.41.01.zip",
+  "sha1": "9020da4caa8ffdc9e97744ce266afc21be61a351"
 }

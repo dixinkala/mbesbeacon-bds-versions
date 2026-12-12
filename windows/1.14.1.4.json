@@ -1,7 +1,8 @@
 {
-    "date": "2019-12-18T16:25:53",
-    "version": "1.14.1.4",
-    "platform": "windows",
-    "size_in_bytes": 22504336,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.14.1.4.zip"
+  "date": "2019-12-18T16:25:53",
+  "version": "1.14.1.4",
+  "platform": "windows",
+  "size_in_bytes": 22504336,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.14.1.4.zip",
+  "sha1": "6db8b0a961debc9f6cd58a0fcf2713dfb72b880a"
 }

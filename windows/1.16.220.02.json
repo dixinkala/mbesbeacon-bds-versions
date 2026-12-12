@@ -1,7 +1,8 @@
 {
-    "date": "2021-04-06T15:47:39",
-    "version": "1.16.220.02",
-    "platform": "windows",
-    "size_in_bytes": 35686923,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.16.220.02.zip"
+  "date": "2021-04-06T15:47:39",
+  "version": "1.16.220.02",
+  "platform": "windows",
+  "size_in_bytes": 35686923,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.16.220.02.zip",
+  "sha1": "8c470d793ff56b2f7d454f68434f44145d4da012"
 }

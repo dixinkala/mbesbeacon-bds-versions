@@ -1,7 +1,8 @@
 {
-    "date": "2019-04-23T14:16:43",
-    "version": "1.11.0.23",
-    "platform": "windows",
-    "size_in_bytes": 15979847,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.11.0.23.zip"
+  "date": "2019-04-23T14:16:43",
+  "version": "1.11.0.23",
+  "platform": "windows",
+  "size_in_bytes": 15979847,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.11.0.23.zip",
+  "sha1": "8404dc9371062624f72c2f785566c8ec34fc798e"
 }

@@ -1,7 +1,8 @@
 {
-    "date": "2019-11-19T17:40:38",
-    "version": "1.13.3.0",
-    "platform": "linux",
-    "size_in_bytes": 48812104,
-    "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.13.3.0.zip"
+  "date": "2019-11-19T17:40:38",
+  "version": "1.13.3.0",
+  "platform": "linux",
+  "size_in_bytes": 48812104,
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.13.3.0.zip",
+  "sha1": "12a2ff1c05f1ac5b950207afcc7662f070847194"
 }
