@@ -27,29 +27,23 @@ class TestSyncMetadata(unittest.TestCase):
         self.assertIn("bin-win-preview", meta["download_url"])
         self.assertEqual(meta["type"], "preview")
 
-    def test_sync_copies_source_then_minimal(self):
+    def test_sync_writes_minimal_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             manifest = self._manifest()
             manifest["windows"]["preview_versions"] = ["1.1.0.1"]
             (root / "versions.json").write_text(json.dumps(manifest), encoding="utf-8")
-            source = root / "upstream"
-            (source / "windows").mkdir(parents=True)
-            (source / "windows" / "1.0.0.1.json").write_text(
-                json.dumps({"version": "1.0.0.1", "platform": "windows", "download_url": "https://x/1.0.0.1.zip"}),
-                encoding="utf-8",
-            )
             old_root = mod.ROOT
             old_versions = mod.VERSIONS_FILE
             mod.ROOT = root
             mod.VERSIONS_FILE = root / "versions.json"
             try:
-                self.assertEqual(mod.sync(source, check=False, overwrite=False), 0)
+                self.assertEqual(mod.sync(check=False, overwrite=False), 0)
                 self.assertTrue((root / "windows" / "1.0.0.1.json").is_file())
                 self.assertTrue((root / "windows_preview" / "1.1.0.1.json").is_file())
-                self.assertEqual(mod.sync(None, check=True, overwrite=False), 0)
+                self.assertEqual(mod.sync(check=True, overwrite=False), 0)
                 (root / "windows_preview" / "1.1.0.1.json").unlink()
-                self.assertEqual(mod.sync(None, check=True, overwrite=False), 1)
+                self.assertEqual(mod.sync(check=True, overwrite=False), 1)
             finally:
                 mod.ROOT = old_root
                 mod.VERSIONS_FILE = old_versions
@@ -63,8 +57,8 @@ class TestSyncMetadata(unittest.TestCase):
             mod.ROOT = root
             mod.VERSIONS_FILE = root / "versions.json"
             try:
-                mod.sync(None, check=False, overwrite=False)
-                self.assertEqual(mod.sync(None, check=True, overwrite=False), 0)
+                mod.sync(check=False, overwrite=False)
+                self.assertEqual(mod.sync(check=True, overwrite=False), 0)
             finally:
                 mod.ROOT = old_root
                 mod.VERSIONS_FILE = old_versions
@@ -79,10 +73,10 @@ class TestSyncMetadata(unittest.TestCase):
             mod.ROOT = root
             mod.VERSIONS_FILE = root / "versions.json"
             try:
-                mod.sync(None, check=False, overwrite=False)
+                mod.sync(check=False, overwrite=False)
                 target = root / "windows" / "1.0.0.1.json"
                 target.write_text(json.dumps({"version": "1.0.0.1", "platform": "windows"}), encoding="utf-8")
-                self.assertEqual(mod.sync(None, check=True, overwrite=False), 1)
+                self.assertEqual(mod.sync(check=True, overwrite=False), 1)
             finally:
                 mod.ROOT = old_root
                 mod.VERSIONS_FILE = old_versions

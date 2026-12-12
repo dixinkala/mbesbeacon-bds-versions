@@ -63,8 +63,6 @@ https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-serve
 - `stable` 必须在 `versions` 中；`preview`（非空时）必须在 `preview_versions` 中
 - `preview_missing_count` 为非负整数；连续 3 次官方接口缺失 preview 才清空指针，避免单次抖动
 
-> 与 Bedrock-OSS 的清单结构保持兼容，字段名一致，方便客户端直接切换数据源。
-
 ## 使用
 
 ### 程序侧
@@ -89,16 +87,15 @@ python scripts/update_versions.py --check    # 只校验现有清单
 ### 同步 per-version 元数据
 
 `windows/<version>.json` 等文件保存 `download_url`、`sha1`、`size_in_bytes`、
-`release_notes` 等字段，结构与上游 Bedrock-OSS 仓库一致。一次回填：
+`release_notes` 等字段，全部由本仓库维护：
 
 ```bash
-git clone --depth 1 https://github.com/Bedrock-OSS/BDS-Versions.git ../BDS-Versions
-python scripts/sync_metadata.py --source ../BDS-Versions
-python scripts/sync_metadata.py --check
+python scripts/sync_metadata.py          # 为缺失文件补最小元数据
+python scripts/sync_metadata.py --check  # 校验存在性与字段
 ```
 
 日常更新会为当前 stable/preview 补最小元数据；`scripts/backfill_sha1.py`
-从官方 CDN 下载缺失版本的 ZIP 并计算 `sha1` / `size_in_bytes`，不依赖上游仓库。
+从官方 CDN 下载缺失版本的 ZIP 并计算 `sha1` / `size_in_bytes`，不依赖任何外部清单仓库。
 `--check` 除文件存在性外还会校验 `version`、`platform`、`download_url` 及
 `sha1` / `size_in_bytes` 的格式；CI 另外运行 `backfill_sha1.py --check`
 要求所有版本都有摘要。

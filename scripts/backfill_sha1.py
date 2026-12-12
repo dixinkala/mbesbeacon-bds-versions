@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """从官方 CDN 下载缺失摘要的版本，流式计算 sha1 与 size 并回填元数据。
 
-不依赖 Bedrock-OSS 上游仓库：下载地址取自每个版本自己的 ``download_url``，
+不依赖任何外部清单仓库：下载地址取自每个版本自己的 ``download_url``，
 缺失时按官方 CDN 模板生成。文件不会落盘，只保留哈希结果。
 
 用法::

@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """补齐/校验自建清单的 per-version 元数据。
 
-目录与 Bedrock-OSS/BDS-Versions 保持同构：
+目录结构：
 
     windows/<version>.json
     windows_preview/<version>.json
     linux/<version>.json
     linux_preview/<version>.json
 
-一次性回填可从上游仓库克隆后运行：
-
-    python scripts/sync_metadata.py --source ../BDS-Versions
-
-没有 --source 时只为清单中的当前 stable/preview 生成最小元数据（含下载
+没有归档来源时只为清单中的当前 stable/preview 生成最小元数据（含下载
 地址），历史版本缺失的文件会被报告。--check 不写文件，用于 CI/人工核对。
 """
 
@@ -22,7 +18,6 @@ import argparse
 import json
 import pathlib
 import re
-import shutil
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -90,7 +85,7 @@ def metadata_problems(path: pathlib.Path, platform: str, version: str) -> list[s
     return problems
 
 
-def sync(source: pathlib.Path | None, check: bool, overwrite: bool) -> int:
+def sync(check: bool, overwrite: bool) -> int:
     manifest = load_manifest()
     missing = []
     invalid = []
@@ -108,16 +103,12 @@ def sync(source: pathlib.Path | None, check: bool, overwrite: bool) -> int:
             continue
         if target.exists() and not overwrite:
             continue
-        source_file = source / folder / f"{version}.json" if source else None
         target.parent.mkdir(parents=True, exist_ok=True)
-        if source_file and source_file.is_file():
-            shutil.copyfile(source_file, target)
-        else:
-            target.write_text(
-                json.dumps(minimal_metadata(platform, version, preview), ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-                newline="\n",
-            )
+        target.write_text(
+            json.dumps(minimal_metadata(platform, version, preview), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
         written += 1
 
     if check:
@@ -140,11 +131,10 @@ def sync(source: pathlib.Path | None, check: bool, overwrite: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="同步 per-version 元数据")
-    parser.add_argument("--source", type=pathlib.Path, help="上游仓库根目录（含 windows/linux 等目录）")
-    parser.add_argument("--check", action="store_true", help="只检查元数据是否齐全")
+    parser.add_argument("--check", action="store_true", help="只检查元数据是否齐全且字段有效")
     parser.add_argument("--overwrite", action="store_true", help="覆盖已有文件")
     args = parser.parse_args(argv)
-    return sync(args.source, args.check, args.overwrite)
+    return sync(args.check, args.overwrite)
 
 
 if __name__ == "__main__":
