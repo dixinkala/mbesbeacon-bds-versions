@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import shutil
 import sys
 
@@ -28,6 +29,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSIONS_FILE = ROOT / "versions.json"
 PLATFORMS = ("windows", "linux")
 CDN_ROOT = "https://www.minecraft.net/bedrockdedicatedserver"
+SHA1_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 def metadata_dir(platform: str, preview: bool) -> str:
@@ -63,9 +65,35 @@ def minimal_metadata(platform: str, version: str, preview: bool) -> dict:
     }
 
 
+def metadata_problems(path: pathlib.Path, platform: str, version: str) -> list[str]:
+    """校验单个元数据文件的关键字段；sha1 允许缺失（旧版本上游本身没有）。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"无法读取: {exc}"]
+    if not isinstance(data, dict):
+        return ["根节点必须是对象"]
+    problems = []
+    if str(data.get("version") or "") != version:
+        problems.append(f"version 应为 {version}")
+    if str(data.get("platform") or "") != platform:
+        problems.append(f"platform 应为 {platform}")
+    url = str(data.get("download_url") or "")
+    if not url.startswith("https://"):
+        problems.append("download_url 必须是 https 地址")
+    sha1 = data.get("sha1")
+    if sha1 and not SHA1_RE.match(str(sha1)):
+        problems.append("sha1 必须是 40 位十六进制")
+    size = data.get("size_in_bytes")
+    if size is not None and (not isinstance(size, int) or isinstance(size, bool) or size < 0):
+        problems.append("size_in_bytes 必须是非负整数")
+    return problems
+
+
 def sync(source: pathlib.Path | None, check: bool, overwrite: bool) -> int:
     manifest = load_manifest()
     missing = []
+    invalid = []
     written = 0
     for platform, preview, version in expected_entries(manifest):
         folder = metadata_dir(platform, preview)
@@ -73,6 +101,10 @@ def sync(source: pathlib.Path | None, check: bool, overwrite: bool) -> int:
         if check:
             if not target.exists():
                 missing.append(str(target.relative_to(ROOT)))
+            else:
+                problems = metadata_problems(target, platform, version)
+                if problems:
+                    invalid.append((str(target.relative_to(ROOT)), problems))
             continue
         if target.exists() and not overwrite:
             continue
@@ -93,8 +125,13 @@ def sync(source: pathlib.Path | None, check: bool, overwrite: bool) -> int:
             print("缺少元数据文件:", file=sys.stderr)
             for path in missing:
                 print(f"  - {path}", file=sys.stderr)
+        if invalid:
+            print("元数据字段不完整:", file=sys.stderr)
+            for path, problems in invalid:
+                print(f"  - {path}: {'; '.join(problems)}", file=sys.stderr)
+        if missing or invalid:
             return 1
-        print("per-version 元数据齐全")
+        print("per-version 元数据齐全且字段有效")
         return 0
 
     print(f"已写入 {written} 个元数据文件")

@@ -61,6 +61,7 @@ https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-serve
 - `generated_at` 为 `YYYY-MM-DDTHH:MM:SSZ`（UTC）
 - `versions` / `preview_versions` 去重、按版本号数值升序
 - `stable` 必须在 `versions` 中；`preview`（非空时）必须在 `preview_versions` 中
+- `preview_missing_count` 为非负整数；连续 3 次官方接口缺失 preview 才清空指针，避免单次抖动
 
 > 与 Bedrock-OSS 的清单结构保持兼容，字段名一致，方便客户端直接切换数据源。
 
@@ -96,7 +97,9 @@ python scripts/sync_metadata.py --source ../BDS-Versions
 python scripts/sync_metadata.py --check
 ```
 
-日常更新只为当前 stable/preview 补最小元数据；已有文件不会被覆盖。
+日常更新会为当前 stable/preview 补最小元数据，并尝试从上游同名文件补 `sha1` /
+`size_in_bytes`；已有带摘要的文件不会被覆盖。`--check` 除文件存在性外还会校验
+`version`、`platform`、`download_url` 及 `sha1` / `size_in_bytes` 的格式。
 
 ### 重新播种
 
