@@ -46,6 +46,13 @@ Triggers 查看 Cron，或在 Logs 中查看每次 dispatch 结果。
 ## 安全
 
 - `GITHUB_TOKEN` 只作为 Worker Secret 保存，不写入仓库。
-- PAT 只授予目标仓库的 Actions: write，不要给 Contents 权限。
-- 如 PAT 泄露，立即在 GitHub Settings → Developer settings 中撤销并重新
-  `wrangler secret put GITHUB_TOKEN`。
+- PAT 使用 **fine-grained token**，只选 `dixinkala/mbesbeacon-bds-versions`
+  一个仓库，只授予 **Actions: write**；不要给 Contents、Workflows 或组织级权限。
+- PAT 设置 **90 天过期**，并每 90 天轮换一次：
+  1. GitHub → Settings → Developer settings → Fine-grained tokens 新建同权限令牌
+  2. `npx wrangler secret put GITHUB_TOKEN` 更新
+  3. 在 Cloudflare Actions 日志确认下一次定时触发成功
+  4. 回到 GitHub 撤销旧令牌
+- `MANUAL_TRIGGER_TOKEN` 使用独立随机值，不与 PAT 复用；轮换方式同样是
+  `npx wrangler secret put MANUAL_TRIGGER_TOKEN`。
+- 如任一令牌泄露，立即在 GitHub / Cloudflare 撤销并重新部署 Secret。
