@@ -15,7 +15,7 @@ spec.loader.exec_module(mod)
 class TestSyncMetadata(unittest.TestCase):
     def _manifest(self):
         return {
-            "schema": 1,
+            "schema": 2,
             "generated_at": "2026-01-01T00:00:00Z",
             "cdn_root": "https://www.minecraft.net/bedrockdedicatedserver",
             "windows": {"stable": "1.0.0.1", "versions": ["1.0.0.1"]},

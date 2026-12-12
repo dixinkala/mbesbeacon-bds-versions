@@ -1,0 +1,41 @@
+name: SHA1 coverage
+
+on:
+  schedule:
+    # 每日独立检查；与清单更新解耦，缺摘要时只让本工作流失败
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 检查所有版本是否有 sha1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 校验摘要覆盖
+        run: python scripts/backfill_sha1.py --check
+
+      - name: 失败摘要
+        if: failure()
+        run: |
+          {
+            echo "## 版本摘要覆盖不完整"
+            echo ""
+            echo "运行 **Backfill SHA1** 工作流，或本地执行："
+            echo ""
+            echo '```bash'
+            echo "python scripts/backfill_sha1.py --check"
+            echo "python scripts/backfill_sha1.py --current-only"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
