@@ -84,6 +84,27 @@ class TestBackfillSha1(unittest.TestCase):
                 self.assertEqual(mod.main(["--strict"]), 1)
             self.assertNotIn("sha1", json.loads((root / "windows" / "1.0.0.1.json").read_text(encoding="utf-8")))
 
+    def test_verify_sample_matches_and_rejects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._root(tmp)
+            for platform in ("windows", "linux"):
+                path = root / platform / "1.0.0.1.json"
+                data = json.loads(path.read_text(encoding="utf-8"))
+                data.update({"sha1": "a" * 40, "size_in_bytes": 12345})
+                path.write_text(json.dumps(data), encoding="utf-8")
+            with (
+                mock.patch.object(mod, "ROOT", root),
+                mock.patch.object(mod, "VERSIONS_FILE", root / "versions.json"),
+                mock.patch.object(mod, "_download_sha1", return_value=("a" * 40, 12345)),
+            ):
+                self.assertEqual(mod.main(["--verify-sample", "1"]), 0)
+            with (
+                mock.patch.object(mod, "ROOT", root),
+                mock.patch.object(mod, "VERSIONS_FILE", root / "versions.json"),
+                mock.patch.object(mod, "_download_sha1", return_value=("b" * 40, 12345)),
+            ):
+                self.assertEqual(mod.main(["--verify-sample", "1"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

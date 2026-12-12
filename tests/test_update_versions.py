@@ -133,6 +133,14 @@ class TestValidation(unittest.TestCase):
         )
         mod.validate_manifest(manifest)  # 不抛异常即通过
 
+    def test_old_schema_rejected(self):
+        manifest = mod.apply_updates(
+            mod.empty_manifest(), {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {"windows": "", "linux": ""}
+        )
+        manifest["schema"] = 1
+        with self.assertRaisesRegex(mod.ManifestError, "schema 应为 2"):
+            mod.validate_manifest(manifest)
+
     def test_unsorted_versions_rejected(self):
         manifest = mod.apply_updates(mod.empty_manifest(), {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {})
         manifest["windows"]["versions"] = ["1.0.0.1", "0.0.0.1"]
