@@ -6,6 +6,7 @@ import pathlib
 import tempfile
 import unittest
 import urllib.error
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 MODULE_PATH = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "update_versions.py"
@@ -50,50 +51,64 @@ class TestApplyUpdates(unittest.TestCase):
         mod.apply_updates(self.base, {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {})
         self.assertEqual(self.base["windows"]["versions"], [])
 
-    def test_missing_preview_clears_after_threshold_but_keeps_history(self):
+    def test_missing_preview_clears_after_window_but_keeps_history(self):
         seeded = mod.apply_updates(
             self.base,
             {"windows": "1.0.0.1", "linux": "1.0.0.1"},
             {"windows": "1.1.0.1", "linux": "1.1.0.1"},
         )
-        current = seeded
-        for expected_count in (1, 2):
-            current = mod.apply_updates(
-                current,
-                {"windows": "1.0.0.1", "linux": "1.0.0.1"},
-                {"windows": "", "linux": ""},
-                clear_missing_preview=True,
-            )
-            self.assertEqual(current["windows"]["preview"], "1.1.0.1")
-            self.assertEqual(current["windows"]["preview_missing_count"], expected_count)
-        cleared = mod.apply_updates(
-            current,
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        first = mod.apply_updates(
+            seeded,
             {"windows": "1.0.0.1", "linux": "1.0.0.1"},
             {"windows": "", "linux": ""},
             clear_missing_preview=True,
+            now=start,
+        )
+        self.assertEqual(first["windows"]["preview"], "1.1.0.1")
+        self.assertTrue(first["windows"]["preview_missing_since"])
+        still = mod.apply_updates(
+            first,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "", "linux": ""},
+            clear_missing_preview=True,
+            now=start + timedelta(hours=1),
+        )
+        self.assertEqual(still["windows"]["preview"], "1.1.0.1")
+        self.assertEqual(still["windows"]["preview_missing_since"], first["windows"]["preview_missing_since"])
+        cleared = mod.apply_updates(
+            still,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "", "linux": ""},
+            clear_missing_preview=True,
+            now=start + timedelta(hours=4),
         )
         self.assertEqual(cleared["windows"]["preview"], "")
+        self.assertEqual(cleared["windows"]["preview_missing_since"], "")
         self.assertIn("1.1.0.1", cleared["windows"]["preview_versions"])
 
-    def test_preview_return_resets_missing_count(self):
+    def test_preview_return_resets_missing_since(self):
         seeded = mod.apply_updates(
             self.base,
             {"windows": "1.0.0.1", "linux": "1.0.0.1"},
             {"windows": "1.1.0.1", "linux": "1.1.0.1"},
         )
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
         missed = mod.apply_updates(
             seeded,
             {"windows": "1.0.0.1", "linux": "1.0.0.1"},
             {"windows": "", "linux": ""},
             clear_missing_preview=True,
+            now=start,
         )
         back = mod.apply_updates(
             missed,
             {"windows": "1.0.0.1", "linux": "1.0.0.1"},
             {"windows": "1.1.0.1", "linux": "1.1.0.1"},
             clear_missing_preview=True,
+            now=start + timedelta(minutes=30),
         )
-        self.assertEqual(back["windows"]["preview_missing_count"], 0)
+        self.assertEqual(back["windows"]["preview_missing_since"], "")
 
     def test_seed_keeps_existing_preview_when_missing(self):
         seeded = mod.apply_updates(

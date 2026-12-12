@@ -30,10 +30,7 @@ jobs:
       - name: 更新 versions.json
         run: python scripts/update_versions.py
 
-      - name: 补全当前版本摘要
-        run: python scripts/backfill_sha1.py --current-only --strict
-
-      - name: 有变化则提交
+      - name: 提交清单变更（不等摘要）
         run: |
           if [ -z "$(git status --porcelain -- versions.json windows windows_preview linux linux_preview)" ]; then
             echo "清单无变化，跳过提交"
@@ -53,6 +50,43 @@ jobs:
           done
           echo "push 连续失败 3 次" >&2
           exit 1
+
+      - name: 回填当前版本摘要
+        id: backfill
+        if: vars.SKIP_SHA1_BACKFILL != 'true'
+        continue-on-error: true
+        run: python scripts/backfill_sha1.py --current-only
+
+      - name: 提交摘要变更
+        if: always() && vars.SKIP_SHA1_BACKFILL != 'true'
+        run: |
+          if [ -z "$(git status --porcelain -- windows windows_preview linux linux_preview)" ]; then
+            echo "没有新的摘要变更"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add windows windows_preview linux linux_preview
+          git commit -m "chore: 从官方 CDN 补全版本 sha1"
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "push 失败（第 ${attempt} 次），尝试 rebase 后重试"
+            git pull --rebase --autostash || true
+            sleep $((attempt * 10))
+          done
+          echo "push 连续失败 3 次" >&2
+          exit 1
+
+      - name: 摘要回填失败提示
+        if: steps.backfill.outcome == 'failure'
+        run: |
+          {
+            echo "## 版本清单已提交，但摘要回填失败"
+            echo ""
+            echo "版本列表不受影响；请稍后手动运行 **Backfill SHA1** 工作流补当前版本摘要。"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 失败摘要
         if: failure()

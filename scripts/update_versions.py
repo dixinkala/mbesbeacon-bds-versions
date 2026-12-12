@@ -39,7 +39,7 @@ VERSIONS_FILE = ROOT / "versions.json"
 LINKS_API = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
 CDN_ROOT = "https://www.minecraft.net/bedrockdedicatedserver"
 SCHEMA_VERSION = 1
-PREVIEW_CLEAR_THRESHOLD = 3
+PREVIEW_CLEAR_AFTER_SECONDS = 3 * 3600
 PLATFORMS = ("windows", "linux")
 
 # links API 的 downloadType -> (平台, 是否预览)
@@ -133,7 +133,7 @@ def empty_manifest() -> dict:
             platform: {
                 "stable": "",
                 "preview": "",
-                "preview_missing_count": 0,
+                "preview_missing_since": "",
                 "versions": [],
                 "preview_versions": [],
             }
@@ -161,41 +161,53 @@ def apply_updates(
     extra: dict | None = None,
     *,
     clear_missing_preview: bool = False,
+    now: datetime | None = None,
 ) -> dict:
     """把 stable/preview 与额外的历史版本列表并入清单（不修改入参）。
 
-    ``clear_missing_preview=True`` 用于官方 links API 的更新：连续
-    ``PREVIEW_CLEAR_THRESHOLD`` 次没有返回 preview 时才清空当前 ``preview``
-    指针，保留 ``preview_versions`` 历史；单次抖动只累计计数，不清空。
-    种子导入保持旧值，避免一次不完整的种子把当前预览版抹掉。
+    ``clear_missing_preview=True`` 用于官方 links API 的更新：首次缺失时记录
+    ``preview_missing_since``，保留当前 ``preview``；连续缺失超过
+    ``PREVIEW_CLEAR_AFTER_SECONDS`` 才清空指针。这样只会在开始缺失和最终清空
+    时各产生一次变更，不会每小时写一次计数。种子导入保持旧值。
     """
     result = json.loads(json.dumps(manifest))
     result.setdefault("schema", SCHEMA_VERSION)
     result.setdefault("cdn_root", CDN_ROOT)
     extra = extra or {}
+    current = now or datetime.now(timezone.utc)
     for platform in PLATFORMS:
         info = result.setdefault(platform, {})
         versions = set(info.get("versions") or [])
         previews = set(info.get("preview_versions") or [])
         stable = stable_map.get(platform) or info.get("stable") or ""
         previous_preview = info.get("preview") or ""
-        missing_count = int(info.get("preview_missing_count") or 0)
+        missing_since = str(info.get("preview_missing_since") or "")
+        info.pop("preview_missing_count", None)
         if clear_missing_preview:
             incoming = preview_map.get(platform) or ""
             if incoming:
                 preview = incoming
-                missing_count = 0
+                missing_since = ""
             elif previous_preview:
-                missing_count += 1
-                if missing_count >= PREVIEW_CLEAR_THRESHOLD:
-                    preview = ""
-                else:
+                if not missing_since:
+                    missing_since = current.strftime(TIMESTAMP_FORMAT)
                     preview = previous_preview
+                else:
+                    try:
+                        since = datetime.strptime(missing_since, TIMESTAMP_FORMAT).replace(tzinfo=timezone.utc)
+                    except ValueError:
+                        since = current
+                    if (current - since).total_seconds() >= PREVIEW_CLEAR_AFTER_SECONDS:
+                        preview = ""
+                        missing_since = ""
+                    else:
+                        preview = previous_preview
             else:
                 preview = ""
+                missing_since = ""
         else:
             preview = preview_map.get(platform) or previous_preview
-        info["preview_missing_count"] = missing_count
+        info["preview_missing_since"] = missing_since
         if stable:
             versions.add(stable)
         if preview:
@@ -219,10 +231,12 @@ def diff_manifests(before: dict, after: dict) -> list[str]:
             changes.append(f"{platform}.stable: {old.get('stable') or '(空)'} -> {new.get('stable')}")
         if old.get("preview") != new.get("preview"):
             changes.append(f"{platform}.preview: {old.get('preview') or '(空)'} -> {new.get('preview')}")
-        old_missing = int(old.get("preview_missing_count") or 0)
-        new_missing = int(new.get("preview_missing_count") or 0)
+        old_missing = str(old.get("preview_missing_since") or "")
+        new_missing = str(new.get("preview_missing_since") or "")
         if old_missing != new_missing:
-            changes.append(f"{platform}.preview_missing_count: {old_missing} -> {new_missing}")
+            changes.append(
+                f"{platform}.preview_missing_since: {old_missing or '(无)'} -> {new_missing or '(无)'}"
+            )
         added = sorted(set(new.get("versions") or []) - set(old.get("versions") or []), key=version_key)
         if added:
             changes.append(f"{platform}.versions: +{', '.join(added)}")
@@ -271,9 +285,12 @@ def validate_manifest(manifest: dict) -> None:
         preview = info.get("preview")
         if preview and VERSION_RE.match(str(preview)) and preview not in (previews or []):
             problems.append(f"{platform}.preview={preview} 不在 preview_versions 中")
-        missing_count = info.get("preview_missing_count", 0)
-        if not isinstance(missing_count, int) or isinstance(missing_count, bool) or missing_count < 0:
-            problems.append(f"{platform}.preview_missing_count 必须是非负整数")
+        missing_since = info.get("preview_missing_since", "")
+        if missing_since:
+            try:
+                datetime.strptime(str(missing_since), TIMESTAMP_FORMAT)
+            except (TypeError, ValueError):
+                problems.append(f"{platform}.preview_missing_since 格式应为 {TIMESTAMP_FORMAT}")
     if problems:
         raise ManifestError("清单校验失败:\n  - " + "\n  - ".join(problems))
 

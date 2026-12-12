@@ -418,7 +418,7 @@
       "1.27.0.20",
       "1.27.0.22"
     ],
-    "preview_missing_count": 0
+    "preview_missing_since": ""
   },
   "linux": {
     "stable": "1.26.70.3",
@@ -835,6 +835,6 @@
       "1.27.0.20",
       "1.27.0.22"
     ],
-    "preview_missing_count": 0
+    "preview_missing_since": ""
   }
 }

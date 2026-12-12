@@ -61,7 +61,7 @@ https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-serve
 - `generated_at` 为 `YYYY-MM-DDTHH:MM:SSZ`（UTC）
 - `versions` / `preview_versions` 去重、按版本号数值升序
 - `stable` 必须在 `versions` 中；`preview`（非空时）必须在 `preview_versions` 中
-- `preview_missing_count` 为非负整数；连续 3 次官方接口缺失 preview 才清空指针，避免单次抖动
+- `preview_missing_since` 为可选 UTC 时间；缺失超过 3 小时才清空 `preview` 指针，避免单次抖动和逐次计数的提交噪声
 
 ## 使用
 
@@ -94,11 +94,14 @@ python scripts/sync_metadata.py          # 为缺失文件补最小元数据
 python scripts/sync_metadata.py --check  # 校验存在性与字段
 ```
 
-日常更新会为当前 stable/preview 补最小元数据；`scripts/backfill_sha1.py`
-从官方 CDN 下载缺失版本的 ZIP 并计算 `sha1` / `size_in_bytes`，不依赖任何外部清单仓库。
-`--check` 除文件存在性外还会校验 `version`、`platform`、`download_url` 及
-`sha1` / `size_in_bytes` 的格式；CI 另外运行 `backfill_sha1.py --check`
-要求所有版本都有摘要。
+日常更新会先提交版本清单，再尝试为当前 stable/preview 回填摘要；摘要回填失败
+不会阻断清单提交，只会写一条提示。`scripts/backfill_sha1.py` 从官方 CDN 下载缺失
+版本的 ZIP 并计算 `sha1` / `size_in_bytes`，不依赖任何外部清单仓库。`--check`
+除文件存在性外还会校验 `version`、`platform`、`download_url` 及 `sha1` /
+`size_in_bytes` 的格式；CI 的摘要检查是提示性质，不阻断清单更新。
+
+如果不想让 Actions 下载 ZIP，可在仓库 Variables 设置 `SKIP_SHA1_BACKFILL=true`，
+改为发布后手动运行 **Backfill SHA1** 工作流或本地 `backfill_sha1.py --current-only`。
 
 补全历史摘要：
 
@@ -112,7 +115,7 @@ python scripts/backfill_sha1.py --current-only  # 只补当前 stable/preview
 
 ### 重新播种
 
-如果清单需要从外部快照重建：
+如果清单需要从人工备份重建：
 
 ```bash
 python scripts/update_versions.py --seed https://example.com/versions.json
