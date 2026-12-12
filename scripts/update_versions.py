@@ -38,7 +38,6 @@ VERSIONS_FILE = ROOT / "versions.json"
 
 LINKS_API = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
 CDN_ROOT = "https://www.minecraft.net/bedrockdedicatedserver"
-UPSTREAM_RAW = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main"
 SCHEMA_VERSION = 1
 PREVIEW_CLEAR_THRESHOLD = 3
 PLATFORMS = ("windows", "linux")
@@ -333,46 +332,6 @@ def write_current_metadata(manifest: dict, discovered: dict, root: pathlib.Path 
     return written
 
 
-def enrich_current_metadata(manifest: dict, root: pathlib.Path = ROOT) -> int:
-    """为已有最小元数据的当前版本补上游的 sha1/size 等字段。"""
-    written = 0
-    for platform in PLATFORMS:
-        info = manifest.get(platform) or {}
-        for preview, version_key in ((False, "stable"), (True, "preview")):
-            version = str(info.get(version_key) or "")
-            if not version:
-                continue
-            folder = metadata_dir(platform, preview)
-            target = root / folder / f"{version}.json"
-            if not target.exists():
-                continue
-            try:
-                local = json.loads(target.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                local = {}
-            if local.get("sha1"):
-                continue
-            try:
-                upstream = json.loads(
-                    fetch_url(f"{UPSTREAM_RAW}/{folder}/{version}.json", attempts=2).decode("utf-8", "ignore")
-                )
-            except (ManifestError, json.JSONDecodeError):
-                continue
-            if (
-                isinstance(upstream, dict)
-                and str(upstream.get("version") or "") == version
-                and str(upstream.get("platform") or "") == platform
-                and upstream.get("download_url")
-            ):
-                target.write_text(
-                    json.dumps(upstream, ensure_ascii=False, indent=2) + "\n",
-                    encoding="utf-8",
-                    newline="\n",
-                )
-                written += 1
-    return written
-
-
 def load_seed(source: str) -> dict:
     """读取种子清单：支持 http(s) 与本地路径。"""
     if source.startswith(("http://", "https://")):
@@ -428,9 +387,8 @@ def main(argv: list[str] | None = None) -> int:
                 print("无变化（清单已是最新）；--dry-run 未补充元数据")
                 return 0
             written = write_current_metadata(merged, discovered)
-            enriched = enrich_current_metadata(merged)
-            if written or enriched:
-                print(f"清单无变化，补充元数据: 新增 {written}，补摘要 {enriched}")
+            if written:
+                print(f"清单无变化，补充元数据: 新增 {written}")
             else:
                 print("无变化（清单已是最新）")
             return 0
@@ -442,11 +400,9 @@ def main(argv: list[str] | None = None) -> int:
 
         write_manifest(merged)
         write_current_metadata(merged, discovered)
-        enriched = enrich_current_metadata(merged)
         print(
             f"已写入 {VERSIONS_FILE.name}: "
             + ", ".join(f"{p}={merged[p]['stable']}({len(merged[p]['versions'])})" for p in PLATFORMS)
-            + (f"；补摘要 {enriched}" if enriched else "")
         )
         return 0
     except ManifestError as exc:
