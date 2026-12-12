@@ -42,7 +42,7 @@ https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-serve
 
 ```jsonc
 {
-  "schema": 1,
+  "schema": 2,
   "generated_at": "2026-11-27T12:34:56Z",   // 仅在有变化时更新
   "cdn_root": "https://www.minecraft.net/bedrockdedicatedserver",
   "windows": {
@@ -57,7 +57,7 @@ https://www.minecraft.net/bedrockdedicatedserver/bin-linux-preview/bedrock-serve
 
 约束（CI 会校验）：
 
-- `schema` 固定为 `1`
+- `schema` 固定为 `2`；`preview_missing_since` 替代旧的 `preview_missing_count`，旧字段读取方会拿到空值
 - `generated_at` 为 `YYYY-MM-DDTHH:MM:SSZ`（UTC）
 - `versions` / `preview_versions` 去重、按版本号数值升序
 - `stable` 必须在 `versions` 中；`preview`（非空时）必须在 `preview_versions` 中
@@ -82,7 +82,15 @@ python scripts/update_versions.py --check    # 只校验现有清单
 ### 手动补一个版本
 
 直接编辑 `versions.json`，把版本号按升序插入对应数组，并把 `generated_at` 改成当前 UTC 时间，
-然后运行 `python scripts/update_versions.py --check` 确认通过。
+然后补齐元数据与摘要：
+
+```bash
+python scripts/sync_metadata.py        # 为新增版本补最小元数据
+python scripts/backfill_sha1.py        # 从官方 CDN 补 sha1 / size_in_bytes
+python scripts/update_versions.py --check
+python scripts/sync_metadata.py --check
+python scripts/backfill_sha1.py --check
+```
 
 ### 同步 per-version 元数据
 

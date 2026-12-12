@@ -38,7 +38,7 @@ VERSIONS_FILE = ROOT / "versions.json"
 
 LINKS_API = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
 CDN_ROOT = "https://www.minecraft.net/bedrockdedicatedserver"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 PREVIEW_CLEAR_AFTER_SECONDS = 3 * 3600
 PLATFORMS = ("windows", "linux")
 
