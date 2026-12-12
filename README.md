@@ -100,7 +100,8 @@ python scripts/sync_metadata.py --check
 日常更新会为当前 stable/preview 补最小元数据；`scripts/backfill_sha1.py`
 从官方 CDN 下载缺失版本的 ZIP 并计算 `sha1` / `size_in_bytes`，不依赖上游仓库。
 `--check` 除文件存在性外还会校验 `version`、`platform`、`download_url` 及
-`sha1` / `size_in_bytes` 的格式。
+`sha1` / `size_in_bytes` 的格式；CI 另外运行 `backfill_sha1.py --check`
+要求所有版本都有摘要。
 
 补全历史摘要：
 

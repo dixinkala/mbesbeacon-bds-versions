@@ -29,6 +29,9 @@ jobs:
       - name: 校验 per-version 元数据
         run: python scripts/sync_metadata.py --check
 
+      - name: 校验所有版本均有 sha1
+        run: python scripts/backfill_sha1.py --check
+
       - name: 单元测试
         run: python -m unittest discover -s tests -v
 
