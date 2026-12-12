@@ -1,0 +1,70 @@
+name: Backfill SHA1
+
+on:
+  workflow_dispatch:
+    inputs:
+      current_only:
+        description: "只补当前 stable/preview"
+        type: boolean
+        default: false
+      limit:
+        description: "最多成功补全多少个（0 表示不限）"
+        type: string
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backfill-sha1
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 从官方 CDN 计算缺失摘要
+        continue-on-error: true
+        run: |
+          args=""
+          if [ "${{ inputs.current_only }}" = "true" ]; then
+            args="$args --current-only"
+          fi
+          if [ "${{ inputs.limit }}" != "0" ]; then
+            args="$args --limit ${{ inputs.limit }}"
+          fi
+          python scripts/backfill_sha1.py $args
+
+      - name: 提交已补全的元数据
+        if: always()
+        run: |
+          if [ -z "$(git status --porcelain -- windows windows_preview linux linux_preview)" ]; then
+            echo "没有新的元数据变更"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add windows windows_preview linux linux_preview
+          git commit -m "chore: 从官方 CDN 补全版本 sha1"
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "push 失败（第 ${attempt} 次），尝试 rebase 后重试"
+            git pull --rebase --autostash || true
+            sleep $((attempt * 10))
+          done
+          echo "push 连续失败 3 次" >&2
+          exit 1
+
+      - name: 检查是否还有缺失
+        run: python scripts/backfill_sha1.py --check

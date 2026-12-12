@@ -30,6 +30,9 @@ jobs:
       - name: 更新 versions.json
         run: python scripts/update_versions.py
 
+      - name: 补全当前版本摘要
+        run: python scripts/backfill_sha1.py --current-only
+
       - name: 有变化则提交
         run: |
           if [ -z "$(git status --porcelain -- versions.json windows windows_preview linux linux_preview)" ]; then

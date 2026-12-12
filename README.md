@@ -97,9 +97,20 @@ python scripts/sync_metadata.py --source ../BDS-Versions
 python scripts/sync_metadata.py --check
 ```
 
-日常更新会为当前 stable/preview 补最小元数据，并尝试从上游同名文件补 `sha1` /
-`size_in_bytes`；已有带摘要的文件不会被覆盖。`--check` 除文件存在性外还会校验
-`version`、`platform`、`download_url` 及 `sha1` / `size_in_bytes` 的格式。
+日常更新会为当前 stable/preview 补最小元数据；`scripts/backfill_sha1.py`
+从官方 CDN 下载缺失版本的 ZIP 并计算 `sha1` / `size_in_bytes`，不依赖上游仓库。
+`--check` 除文件存在性外还会校验 `version`、`platform`、`download_url` 及
+`sha1` / `size_in_bytes` 的格式。
+
+补全历史摘要：
+
+```bash
+python scripts/backfill_sha1.py --check         # 查看仍缺多少
+python scripts/backfill_sha1.py                 # 全部补全（逐个下载，不落盘）
+python scripts/backfill_sha1.py --current-only  # 只补当前 stable/preview
+```
+
+也可以在 Actions 手动运行 **Backfill SHA1** 工作流；它会把结果直接提交回 main。
 
 ### 重新播种
 
