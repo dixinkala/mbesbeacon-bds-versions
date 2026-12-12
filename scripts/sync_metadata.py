@@ -61,7 +61,7 @@ def minimal_metadata(platform: str, version: str, preview: bool) -> dict:
 
 
 def metadata_problems(path: pathlib.Path, platform: str, version: str) -> list[str]:
-    """校验单个元数据文件的关键字段；sha1 允许缺失（旧版本上游本身没有）。"""
+    """校验单个元数据文件的关键字段；sha1 允许缺失（兼容未回填的历史文件）。"""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:

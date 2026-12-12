@@ -10,7 +10,7 @@ MbesBeacon 使用的 **Minecraft 基岩版专用服务器（BDS）版本清单**
 | 文件 | 说明 |
 |---|---|
 | [`versions.json`](versions.json) | 版本清单（程序读取的就是它） |
-| `windows/`、`windows_preview/`、`linux/`、`linux_preview/` | 每版本元数据（与上游同构，含 download_url/sha1 等） |
+| `windows/`、`windows_preview/`、`linux/`、`linux_preview/` | 每版本元数据（含 `download_url`、`sha1`、`size_in_bytes` 等） |
 | [`scripts/update_versions.py`](scripts/update_versions.py) | 更新/校验脚本，仅用标准库 |
 | [`scripts/sync_metadata.py`](scripts/sync_metadata.py) | 回填/校验 per-version 元数据 |
 | `.github/workflows/update.yml` | 定时 + 手动触发，拉官方接口并提交 |
