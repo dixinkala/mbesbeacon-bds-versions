@@ -117,9 +117,11 @@ python scripts/sync_metadata.py --check  # 校验存在性与字段
 python scripts/backfill_sha1.py --check         # 查看仍缺多少
 python scripts/backfill_sha1.py                 # 全部补全（逐个下载，不落盘）
 python scripts/backfill_sha1.py --current-only  # 只补当前 stable/preview
+python scripts/backfill_sha1.py --verify-sample 1  # 重下一次，核对 sha1/size 与官方包一致
 ```
 
 也可以在 Actions 手动运行 **Backfill SHA1** 工作流；它会把结果直接提交回 main。
+每日 **SHA1 coverage** 工作流会检查全量覆盖，并重新下载 1 个版本核对摘要值与实际包一致。
 
 ### 重新播种
 

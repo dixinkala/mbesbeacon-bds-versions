@@ -91,6 +91,45 @@ def current_versions(manifest: dict) -> set[tuple[str, str, bool]]:
     return current
 
 
+def verify_sample(count: int) -> int:
+    """重新下载少量版本，核对元数据里的 sha1/size 是否与实际包一致。"""
+    rows = []
+    for platform, preview, path in metadata_files():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        version = str(data.get("version") or path.stem)
+        if data.get("sha1") and data.get("size_in_bytes"):
+            url = str(data.get("download_url") or fallback_url(platform, preview, version))
+            rows.append((platform, version, path, data, url))
+    if not rows:
+        print("没有可用于抽查的摘要", file=sys.stderr)
+        return 1
+    step = max(1, len(rows) // max(1, count))
+    sample = rows[::step][:count]
+    failures = 0
+    for platform, version, path, data, url in sample:
+        print(f"抽查 {platform} {version} <- {url}")
+        try:
+            sha1, size = _download_sha1(url)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  下载失败: {exc}", file=sys.stderr)
+            failures += 1
+            continue
+        if sha1 != data.get("sha1") or size != data.get("size_in_bytes"):
+            print(
+                f"  不一致: 元数据 sha1={data.get('sha1')} size={data.get('size_in_bytes')}，"
+                f"实际 sha1={sha1} size={size}",
+                file=sys.stderr,
+            )
+            failures += 1
+        else:
+            print(f"  一致: sha1={sha1} size={size}")
+    print(f"抽查 {len(sample)} 个，失败 {failures} 个")
+    return 1 if failures else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="从官方 CDN 补全 per-version sha1")
     parser.add_argument("--check", action="store_true", help="只统计还缺多少 sha1")
@@ -98,7 +137,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=0, help="最多成功补全多少个（0 表示不限）")
     parser.add_argument("--dry-run", action="store_true", help="只列出将下载的地址")
     parser.add_argument("--strict", action="store_true", help="有失败时返回非零")
+    parser.add_argument("--verify-sample", type=int, default=0, metavar="N", help="重新下载 N 个版本核对 sha1")
     args = parser.parse_args(argv)
+
+    if args.verify_sample:
+        return verify_sample(args.verify_sample)
 
     manifest = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
     current = current_versions(manifest)

@@ -58,7 +58,7 @@ jobs:
         run: python scripts/backfill_sha1.py --current-only
 
       - name: 提交摘要变更
-        if: always() && vars.SKIP_SHA1_BACKFILL != 'true'
+        if: steps.backfill.outcome == 'success'
         run: |
           if [ -z "$(git status --porcelain -- windows windows_preview linux linux_preview)" ]; then
             echo "没有新的摘要变更"

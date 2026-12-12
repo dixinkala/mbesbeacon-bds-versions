@@ -87,10 +87,13 @@ def metadata_problems(path: pathlib.Path, platform: str, version: str) -> list[s
 
 def sync(check: bool, overwrite: bool) -> int:
     manifest = load_manifest()
+    expected = list(expected_entries(manifest))
+    expected_keys = {(metadata_dir(platform, preview), version) for platform, preview, version in expected}
     missing = []
     invalid = []
+    extra = []
     written = 0
-    for platform, preview, version in expected_entries(manifest):
+    for platform, preview, version in expected:
         folder = metadata_dir(platform, preview)
         target = ROOT / folder / f"{version}.json"
         if check:
@@ -112,6 +115,15 @@ def sync(check: bool, overwrite: bool) -> int:
         written += 1
 
     if check:
+        for platform in PLATFORMS:
+            for preview in (False, True):
+                folder = metadata_dir(platform, preview)
+                directory = ROOT / folder
+                if not directory.is_dir():
+                    continue
+                for path in sorted(directory.glob("*.json")):
+                    if (folder, path.stem) not in expected_keys:
+                        extra.append(str(path.relative_to(ROOT)))
         if missing:
             print("缺少元数据文件:", file=sys.stderr)
             for path in missing:
@@ -120,9 +132,13 @@ def sync(check: bool, overwrite: bool) -> int:
             print("元数据字段不完整:", file=sys.stderr)
             for path, problems in invalid:
                 print(f"  - {path}: {'; '.join(problems)}", file=sys.stderr)
-        if missing or invalid:
+        if extra:
+            print("清单外的孤儿元数据文件:", file=sys.stderr)
+            for path in extra:
+                print(f"  - {path}", file=sys.stderr)
+        if missing or invalid or extra:
             return 1
-        print("per-version 元数据齐全且字段有效")
+        print("per-version 元数据齐全、字段有效且没有孤儿文件")
         return 0
 
     print(f"已写入 {written} 个元数据文件")

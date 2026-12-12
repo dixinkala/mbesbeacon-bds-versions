@@ -26,6 +26,9 @@ jobs:
       - name: 校验摘要覆盖
         run: python scripts/backfill_sha1.py --check
 
+      - name: 抽查摘要与官方包一致
+        run: python scripts/backfill_sha1.py --verify-sample 1
+
       - name: 失败摘要
         if: failure()
         run: |

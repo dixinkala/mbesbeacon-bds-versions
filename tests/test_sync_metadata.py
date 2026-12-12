@@ -82,5 +82,25 @@ class TestSyncMetadata(unittest.TestCase):
                 mod.VERSIONS_FILE = old_versions
 
 
+    def test_check_rejects_orphan_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "versions.json").write_text(json.dumps(self._manifest()), encoding="utf-8")
+            old_root = mod.ROOT
+            old_versions = mod.VERSIONS_FILE
+            mod.ROOT = root
+            mod.VERSIONS_FILE = root / "versions.json"
+            try:
+                mod.sync(check=False, overwrite=False)
+                (root / "windows" / "9.9.9.9.json").write_text(
+                    json.dumps({"version": "9.9.9.9", "platform": "windows", "download_url": "https://x/y.zip"}),
+                    encoding="utf-8",
+                )
+                self.assertEqual(mod.sync(check=True, overwrite=False), 1)
+            finally:
+                mod.ROOT = old_root
+                mod.VERSIONS_FILE = old_versions
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
