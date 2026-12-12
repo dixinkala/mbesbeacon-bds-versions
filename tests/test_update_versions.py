@@ -5,6 +5,8 @@ import json
 import pathlib
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 
 MODULE_PATH = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "update_versions.py"
 spec = importlib.util.spec_from_file_location("update_versions", MODULE_PATH)
@@ -133,6 +135,26 @@ class TestWriteLoad(unittest.TestCase):
             self.assertTrue((root / "windows" / "1.0.0.1.json").is_file())
             self.assertTrue((root / "windows_preview" / "1.1.0.1.json").is_file())
             self.assertEqual(mod.write_current_metadata(manifest, discovered, root=root), 0)
+
+
+class TestFetchRetry(unittest.TestCase):
+    def test_retries_with_backoff_then_succeeds(self):
+        class _Resp:
+            def read(self):
+                return b"{}"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        with (
+            mock.patch.object(mod.urllib.request, "urlopen", side_effect=[urllib.error.URLError("x"), _Resp()]),
+            mock.patch.object(mod.time, "sleep") as sleep,
+        ):
+            self.assertEqual(mod.fetch_url("https://example.invalid"), b"{}")
+        sleep.assert_called_once_with(1.0)
 
 
 if __name__ == "__main__":
