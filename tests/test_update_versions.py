@@ -50,20 +50,50 @@ class TestApplyUpdates(unittest.TestCase):
         mod.apply_updates(self.base, {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {})
         self.assertEqual(self.base["windows"]["versions"], [])
 
-    def test_missing_preview_clears_current_but_keeps_history(self):
+    def test_missing_preview_clears_after_threshold_but_keeps_history(self):
         seeded = mod.apply_updates(
             self.base,
             {"windows": "1.0.0.1", "linux": "1.0.0.1"},
             {"windows": "1.1.0.1", "linux": "1.1.0.1"},
         )
+        current = seeded
+        for expected_count in (1, 2):
+            current = mod.apply_updates(
+                current,
+                {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+                {"windows": "", "linux": ""},
+                clear_missing_preview=True,
+            )
+            self.assertEqual(current["windows"]["preview"], "1.1.0.1")
+            self.assertEqual(current["windows"]["preview_missing_count"], expected_count)
         cleared = mod.apply_updates(
-            seeded,
+            current,
             {"windows": "1.0.0.1", "linux": "1.0.0.1"},
             {"windows": "", "linux": ""},
             clear_missing_preview=True,
         )
         self.assertEqual(cleared["windows"]["preview"], "")
         self.assertIn("1.1.0.1", cleared["windows"]["preview_versions"])
+
+    def test_preview_return_resets_missing_count(self):
+        seeded = mod.apply_updates(
+            self.base,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "1.1.0.1", "linux": "1.1.0.1"},
+        )
+        missed = mod.apply_updates(
+            seeded,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "", "linux": ""},
+            clear_missing_preview=True,
+        )
+        back = mod.apply_updates(
+            missed,
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "1.1.0.1", "linux": "1.1.0.1"},
+            clear_missing_preview=True,
+        )
+        self.assertEqual(back["windows"]["preview_missing_count"], 0)
 
     def test_seed_keeps_existing_preview_when_missing(self):
         seeded = mod.apply_updates(
@@ -135,6 +165,38 @@ class TestWriteLoad(unittest.TestCase):
             self.assertTrue((root / "windows" / "1.0.0.1.json").is_file())
             self.assertTrue((root / "windows_preview" / "1.1.0.1.json").is_file())
             self.assertEqual(mod.write_current_metadata(manifest, discovered, root=root), 0)
+
+    def test_enrich_current_metadata_from_upstream(self):
+        manifest = mod.apply_updates(
+            mod.empty_manifest(),
+            {"windows": "1.0.0.1", "linux": "1.0.0.1"},
+            {"windows": "", "linux": ""},
+        )
+        discovered = {
+            "windows": {"stable_url": "https://x/win.zip", "preview_url": ""},
+            "linux": {"stable_url": "https://x/linux.zip", "preview_url": ""},
+        }
+        upstream = {
+            "version": "1.0.0.1",
+            "platform": "windows",
+            "download_url": "https://x/win.zip",
+            "sha1": "a" * 40,
+            "size_in_bytes": 123,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            mod.write_current_metadata(manifest, discovered, root=root)
+            with mock.patch.object(mod, "fetch_url", return_value=json.dumps(upstream).encode()):
+                self.assertEqual(mod.enrich_current_metadata(manifest, root=root), 1)
+            data = json.loads((root / "windows" / "1.0.0.1.json").read_text(encoding="utf-8"))
+            self.assertEqual(data["sha1"], "a" * 40)
+            linux = json.loads((root / "linux" / "1.0.0.1.json").read_text(encoding="utf-8"))
+            linux["sha1"] = "b" * 40
+            (root / "linux" / "1.0.0.1.json").write_text(json.dumps(linux), encoding="utf-8")
+            # 已有 sha1 时不再请求
+            with mock.patch.object(mod, "fetch_url") as fetch:
+                self.assertEqual(mod.enrich_current_metadata(manifest, root=root), 0)
+            fetch.assert_not_called()
 
 
 class TestFetchRetry(unittest.TestCase):

@@ -38,7 +38,9 @@ VERSIONS_FILE = ROOT / "versions.json"
 
 LINKS_API = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
 CDN_ROOT = "https://www.minecraft.net/bedrockdedicatedserver"
+UPSTREAM_RAW = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main"
 SCHEMA_VERSION = 1
+PREVIEW_CLEAR_THRESHOLD = 3
 PLATFORMS = ("windows", "linux")
 
 # links API 的 downloadType -> (平台, 是否预览)
@@ -129,7 +131,13 @@ def empty_manifest() -> dict:
         "generated_at": now_utc(),
         "cdn_root": CDN_ROOT,
         **{
-            platform: {"stable": "", "preview": "", "versions": [], "preview_versions": []}
+            platform: {
+                "stable": "",
+                "preview": "",
+                "preview_missing_count": 0,
+                "versions": [],
+                "preview_versions": [],
+            }
             for platform in PLATFORMS
         },
     }
@@ -157,8 +165,9 @@ def apply_updates(
 ) -> dict:
     """把 stable/preview 与额外的历史版本列表并入清单（不修改入参）。
 
-    ``clear_missing_preview=True`` 用于官方 links API 的更新：本次没有返回
-    preview 时清空当前 ``preview`` 指针，但保留 ``preview_versions`` 历史；
+    ``clear_missing_preview=True`` 用于官方 links API 的更新：连续
+    ``PREVIEW_CLEAR_THRESHOLD`` 次没有返回 preview 时才清空当前 ``preview``
+    指针，保留 ``preview_versions`` 历史；单次抖动只累计计数，不清空。
     种子导入保持旧值，避免一次不完整的种子把当前预览版抹掉。
     """
     result = json.loads(json.dumps(manifest))
@@ -170,10 +179,24 @@ def apply_updates(
         versions = set(info.get("versions") or [])
         previews = set(info.get("preview_versions") or [])
         stable = stable_map.get(platform) or info.get("stable") or ""
+        previous_preview = info.get("preview") or ""
+        missing_count = int(info.get("preview_missing_count") or 0)
         if clear_missing_preview:
-            preview = preview_map.get(platform) or ""
+            incoming = preview_map.get(platform) or ""
+            if incoming:
+                preview = incoming
+                missing_count = 0
+            elif previous_preview:
+                missing_count += 1
+                if missing_count >= PREVIEW_CLEAR_THRESHOLD:
+                    preview = ""
+                else:
+                    preview = previous_preview
+            else:
+                preview = ""
         else:
-            preview = preview_map.get(platform) or info.get("preview") or ""
+            preview = preview_map.get(platform) or previous_preview
+        info["preview_missing_count"] = missing_count
         if stable:
             versions.add(stable)
         if preview:
@@ -197,6 +220,10 @@ def diff_manifests(before: dict, after: dict) -> list[str]:
             changes.append(f"{platform}.stable: {old.get('stable') or '(空)'} -> {new.get('stable')}")
         if old.get("preview") != new.get("preview"):
             changes.append(f"{platform}.preview: {old.get('preview') or '(空)'} -> {new.get('preview')}")
+        old_missing = int(old.get("preview_missing_count") or 0)
+        new_missing = int(new.get("preview_missing_count") or 0)
+        if old_missing != new_missing:
+            changes.append(f"{platform}.preview_missing_count: {old_missing} -> {new_missing}")
         added = sorted(set(new.get("versions") or []) - set(old.get("versions") or []), key=version_key)
         if added:
             changes.append(f"{platform}.versions: +{', '.join(added)}")
@@ -245,6 +272,9 @@ def validate_manifest(manifest: dict) -> None:
         preview = info.get("preview")
         if preview and VERSION_RE.match(str(preview)) and preview not in (previews or []):
             problems.append(f"{platform}.preview={preview} 不在 preview_versions 中")
+        missing_count = info.get("preview_missing_count", 0)
+        if not isinstance(missing_count, int) or isinstance(missing_count, bool) or missing_count < 0:
+            problems.append(f"{platform}.preview_missing_count 必须是非负整数")
     if problems:
         raise ManifestError("清单校验失败:\n  - " + "\n  - ".join(problems))
 
@@ -303,6 +333,46 @@ def write_current_metadata(manifest: dict, discovered: dict, root: pathlib.Path 
     return written
 
 
+def enrich_current_metadata(manifest: dict, root: pathlib.Path = ROOT) -> int:
+    """为已有最小元数据的当前版本补上游的 sha1/size 等字段。"""
+    written = 0
+    for platform in PLATFORMS:
+        info = manifest.get(platform) or {}
+        for preview, version_key in ((False, "stable"), (True, "preview")):
+            version = str(info.get(version_key) or "")
+            if not version:
+                continue
+            folder = metadata_dir(platform, preview)
+            target = root / folder / f"{version}.json"
+            if not target.exists():
+                continue
+            try:
+                local = json.loads(target.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                local = {}
+            if local.get("sha1"):
+                continue
+            try:
+                upstream = json.loads(
+                    fetch_url(f"{UPSTREAM_RAW}/{folder}/{version}.json", attempts=2).decode("utf-8", "ignore")
+                )
+            except (ManifestError, json.JSONDecodeError):
+                continue
+            if (
+                isinstance(upstream, dict)
+                and str(upstream.get("version") or "") == version
+                and str(upstream.get("platform") or "") == platform
+                and upstream.get("download_url")
+            ):
+                target.write_text(
+                    json.dumps(upstream, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                written += 1
+    return written
+
+
 def load_seed(source: str) -> dict:
     """读取种子清单：支持 http(s) 与本地路径。"""
     if source.startswith(("http://", "https://")):
@@ -354,7 +424,15 @@ def main(argv: list[str] | None = None) -> int:
         for line in changes:
             print(f"变化: {line}")
         if not changes:
-            print("无变化（清单已是最新）")
+            if args.dry_run:
+                print("无变化（清单已是最新）；--dry-run 未补充元数据")
+                return 0
+            written = write_current_metadata(merged, discovered)
+            enriched = enrich_current_metadata(merged)
+            if written or enriched:
+                print(f"清单无变化，补充元数据: 新增 {written}，补摘要 {enriched}")
+            else:
+                print("无变化（清单已是最新）")
             return 0
 
         merged["generated_at"] = now_utc()
@@ -364,9 +442,11 @@ def main(argv: list[str] | None = None) -> int:
 
         write_manifest(merged)
         write_current_metadata(merged, discovered)
+        enriched = enrich_current_metadata(merged)
         print(
             f"已写入 {VERSIONS_FILE.name}: "
             + ", ".join(f"{p}={merged[p]['stable']}({len(merged[p]['versions'])})" for p in PLATFORMS)
+            + (f"；补摘要 {enriched}" if enriched else "")
         )
         return 0
     except ManifestError as exc:
