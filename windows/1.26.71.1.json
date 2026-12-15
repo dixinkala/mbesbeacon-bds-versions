@@ -2,5 +2,7 @@
   "version": "1.26.71.1",
   "platform": "windows",
   "type": "stable",
-  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.26.71.1.zip"
+  "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.26.71.1.zip",
+  "sha1": "a26ed5d8e15afbcce6cd15fff47062886f10f283",
+  "size_in_bytes": 92979311
 }
