@@ -2,6 +2,7 @@
 
 import contextlib
 import importlib.util
+import sys
 import io
 import json
 import pathlib
@@ -9,6 +10,7 @@ import tempfile
 import unittest
 
 MODULE_PATH = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "sync_metadata.py"
+sys.path.insert(0, str(MODULE_PATH.parent))  # 让脚本能 import 同目录的 atomic_io
 spec = importlib.util.spec_from_file_location("sync_metadata", MODULE_PATH)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)

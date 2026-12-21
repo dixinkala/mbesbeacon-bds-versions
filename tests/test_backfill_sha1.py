@@ -1,6 +1,7 @@
 """scripts/backfill_sha1.py 的单元测试。"""
 
 import importlib.util
+import sys
 import json
 import pathlib
 import tempfile
@@ -8,6 +9,7 @@ import unittest
 from unittest import mock
 
 MODULE_PATH = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "backfill_sha1.py"
+sys.path.insert(0, str(MODULE_PATH.parent))  # 让脚本能 import 同目录的 atomic_io
 spec = importlib.util.spec_from_file_location("backfill_sha1", MODULE_PATH)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)

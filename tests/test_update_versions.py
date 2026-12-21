@@ -2,6 +2,7 @@
 
 import contextlib
 import importlib.util
+import sys
 import io
 import json
 import os
@@ -13,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 MODULE_PATH = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "update_versions.py"
+sys.path.insert(0, str(MODULE_PATH.parent))  # 让脚本能 import 同目录的 atomic_io
 spec = importlib.util.spec_from_file_location("update_versions", MODULE_PATH)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)

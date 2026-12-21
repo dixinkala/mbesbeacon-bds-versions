@@ -20,6 +20,8 @@ import pathlib
 import re
 import sys
 
+from atomic_io import atomic_write_text
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSIONS_FILE = ROOT / "versions.json"
 PLATFORMS = ("windows", "linux")
@@ -143,11 +145,9 @@ def sync(check: bool, overwrite: bool, force_minimal: bool = False) -> int:
         payload = minimal if force_minimal or existing is None else merge_minimal(existing, minimal)
         if existing == payload:
             continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
+        atomic_write_text(
+            target,
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
         )
         written += 1
 
