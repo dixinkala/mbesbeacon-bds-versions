@@ -23,15 +23,15 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import os
 import pathlib
 import re
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+
+from atomic_io import atomic_write_text
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSIONS_FILE = ROOT / "versions.json"
@@ -300,24 +300,7 @@ def validate_manifest(manifest: dict) -> None:
 
 
 def write_manifest(manifest: dict, path: pathlib.Path = VERSIONS_FILE) -> None:
-    text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        mode = path.stat().st_mode & 0o777
-    except OSError:
-        mode = 0o644
-    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    atomic_write_text(path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 
 
 def metadata_dir(platform: str, preview: bool) -> str:
@@ -342,18 +325,13 @@ def write_current_metadata(manifest: dict, discovered: dict, root: pathlib.Path 
             download_url = (discovered.get(platform) or {}).get(url_key) or ""
             if not download_url:
                 continue
-            target.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "version": version,
                 "platform": platform,
                 "type": "preview" if preview else "stable",
                 "download_url": download_url,
             }
-            target.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-                newline="\n",
-            )
+            atomic_write_text(target, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
             written += 1
     return written
 

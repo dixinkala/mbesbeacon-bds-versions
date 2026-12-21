@@ -24,6 +24,8 @@ import time
 import urllib.error
 import urllib.request
 
+from atomic_io import atomic_write_text
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSIONS_FILE = ROOT / "versions.json"
 CDN_ROOT = "https://www.minecraft.net/bedrockdedicatedserver"
@@ -195,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         data["sha1"] = sha1
         data["size_in_bytes"] = size
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
         done += 1
         print(f"    sha1={sha1} size={size}")
 

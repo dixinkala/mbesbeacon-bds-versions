@@ -1,0 +1,11 @@
+{
+  "name": "mbes-manifest-cron",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Cloudflare Worker：按需触发 mbesbeacon-bds-versions 的版本清单更新",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "deploy": "wrangler deploy"
+  }
+}
