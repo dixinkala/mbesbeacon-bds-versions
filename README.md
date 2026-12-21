@@ -15,7 +15,7 @@ MbesBeacon 使用的 **Minecraft 基岩版专用服务器（BDS）版本清单**
 | [`scripts/sync_metadata.py`](scripts/sync_metadata.py) | 回填/校验 per-version 元数据 |
 | `.github/workflows/update.yml` | 定时 + 手动触发，拉官方接口并提交 |
 | `.github/workflows/validate.yml` | push / PR 时校验结构、排序与元数据 |
-| [`cloudflare-worker/`](cloudflare-worker/) | 外部每小时触发器（GitHub schedule 被限流时使用） |
+| [`cloudflare-worker/`](cloudflare-worker/) | 外部每小时触发器：先比对官方版本，有变化才触发更新（GitHub schedule 被限流时使用） |
 
 ## 数据来源
 
@@ -148,7 +148,9 @@ python scripts/update_versions.py --seed https://example.com/versions.json
 
 ## 更新节奏
 
-- 每小时：Cloudflare Worker 调用 `workflow_dispatch`（见 [`cloudflare-worker/`](cloudflare-worker/)）
+- 每小时：Cloudflare Worker 先比对官方版本与 `versions.json`，**有变化才**调用
+  `workflow_dispatch`（见 [`cloudflare-worker/`](cloudflare-worker/)）；一致时只写一行日志，
+  不产生 Actions 运行
 - 每日兜底：GitHub Actions `cron: 17 4 * * *`
 - 手动：Actions → **Update version manifest** → Run workflow
 - 无变化时不产生提交（`generated_at` 不会空转）
