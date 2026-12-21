@@ -1,7 +1,10 @@
 """update_versions.py 的单元测试（标准库 unittest，无第三方依赖）。"""
 
+import contextlib
 import importlib.util
+import io
 import json
+import os
 import pathlib
 import tempfile
 import unittest
@@ -189,6 +192,89 @@ class TestWriteLoad(unittest.TestCase):
             self.assertTrue((root / "windows_preview" / "1.1.0.1.json").is_file())
             self.assertEqual(mod.write_current_metadata(manifest, discovered, root=root), 0)
 
+
+
+    @unittest.skipIf(os.name != "posix", "文件权限语义仅 POSIX 有效")
+    def test_write_manifest_keeps_file_mode(self):
+        manifest = mod.apply_updates(mod.empty_manifest(), {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "versions.json"
+            path.write_text("{}\n", encoding="utf-8")
+            path.chmod(0o644)
+            mod.write_manifest(manifest, path)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(mod.load_manifest(path)["windows"]["versions"], ["1.0.0.1"])
+
+    def test_write_manifest_defaults_to_readable_mode(self):
+        manifest = mod.apply_updates(mod.empty_manifest(), {"windows": "1.0.0.1", "linux": "1.0.0.1"}, {})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "versions.json"
+            mod.write_manifest(manifest, path)
+            if os.name == "posix":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+
+
+class TestDiscoverVersions(unittest.TestCase):
+    LINKS = [
+        {"downloadType": "serverBedrockWindows", "downloadUrl": "https://cdn/bin-win/bedrock-server-1.21.80.3.zip"},
+        {"downloadType": "serverBedrockLinux", "downloadUrl": "https://cdn/bin-linux/bedrock-server-1.21.80.3.zip"},
+        {
+            "downloadType": "serverBedrockPreviewWindows",
+            "downloadUrl": "https://cdn/bin-win-preview/bedrock-server-1.22.0.1.zip",
+        },
+        {
+            "downloadType": "serverBedrockPreviewLinux",
+            "downloadUrl": "https://cdn/bin-linux-preview/bedrock-server-1.22.0.1.zip",
+        },
+    ]
+
+    def _discover(self, links):
+        payload = json.dumps({"result": {"links": links}}).encode("utf-8")
+        with (
+            mock.patch.object(mod, "fetch_url", return_value=payload),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            found = mod.discover_versions()
+        return found, stderr.getvalue()
+
+    def test_parses_all_four_link_types(self):
+        found, _ = self._discover(self.LINKS)
+        for platform in mod.PLATFORMS:
+            self.assertEqual(found[platform]["stable"], "1.21.80.3")
+            self.assertEqual(found[platform]["preview"], "1.22.0.1")
+            self.assertTrue(found[platform]["stable_url"].endswith("bedrock-server-1.21.80.3.zip"))
+            self.assertIn("preview", found[platform]["preview_url"])
+
+    def test_unknown_download_type_ignored(self):
+        links = self.LINKS + [
+            {"downloadType": "serverBedrockJava", "downloadUrl": "https://cdn/java/bedrock-server-9.9.9.9.zip"}
+        ]
+        found, _ = self._discover(links)
+        self.assertEqual(found["windows"]["stable"], "1.21.80.3")
+        self.assertEqual(found["linux"]["preview"], "1.22.0.1")
+
+    def test_stable_url_without_version_raises(self):
+        links = [
+            {"downloadType": "serverBedrockWindows", "downloadUrl": "https://cdn/bin-win/latest.zip"},
+            self.LINKS[1],
+            self.LINKS[2],
+            self.LINKS[3],
+        ]
+        with self.assertRaisesRegex(mod.ManifestError, "windows 稳定版"):
+            self._discover(links)
+
+    def test_missing_preview_only_warns(self):
+        found, stderr = self._discover(self.LINKS[:2])
+        self.assertEqual(found["windows"]["stable"], "1.21.80.3")
+        self.assertNotIn("preview", found["windows"])
+        self.assertNotIn("preview_url", found["linux"])
+        self.assertIn("预览版", stderr)
+        self.assertIn("保留当前 preview", stderr)
+
+    def test_empty_payload_raises_manifest_error(self):
+        with mock.patch.object(mod, "fetch_url", return_value=b"{}"), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(mod.ManifestError):
+                mod.discover_versions()
 
 
 class TestFetchRetry(unittest.TestCase):
