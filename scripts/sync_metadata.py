@@ -85,7 +85,33 @@ def metadata_problems(path: pathlib.Path, platform: str, version: str) -> list[s
     return problems
 
 
-def sync(check: bool, overwrite: bool) -> int:
+DERIVED_KEYS = ("version", "platform")
+# 只有新生成的文件才写 type；历史文件没有也不补，避免一次 --overwrite 产生
+# 800+ 个文件的纯噪声 diff。消费端不读这个字段。
+OPTIONAL_KEYS = ("type",)
+
+
+def merge_minimal(existing: dict, minimal: dict) -> dict:
+    """补齐缺失字段，并按清单修正可推导字段，保留已采集的摘要。
+
+    ``version`` / ``platform`` 由目录与清单决定，直接重写；``download_url`` 只在
+    缺失或不是 https 时替换为 CDN 模板，避免覆盖手写的可用地址；``sha1`` /
+    ``size_in_bytes`` / ``date`` 等字段一律保留；``type`` 属于可选字段，不补。
+    """
+    merged = dict(existing)
+    for key, value in minimal.items():
+        if key in OPTIONAL_KEYS and key not in merged:
+            continue
+        merged.setdefault(key, value)
+    for key in DERIVED_KEYS:
+        merged[key] = minimal[key]
+    if not str(merged.get("download_url") or "").startswith("https://"):
+        merged["download_url"] = minimal["download_url"]
+    return merged
+
+
+def sync(check: bool, overwrite: bool, force_minimal: bool = False) -> int:
+    overwrite = overwrite or force_minimal  # --force-minimal 隐含 --overwrite
     manifest = load_manifest()
     expected = list(expected_entries(manifest))
     expected_keys = {(metadata_dir(platform, preview), version) for platform, preview, version in expected}
@@ -104,11 +130,22 @@ def sync(check: bool, overwrite: bool) -> int:
                 if problems:
                     invalid.append((str(target.relative_to(ROOT)), problems))
             continue
-        if target.exists() and not overwrite:
+        existing = None
+        if target.exists():
+            if not overwrite:
+                continue
+            try:
+                loaded = json.loads(target.read_text(encoding="utf-8"))
+                existing = loaded if isinstance(loaded, dict) else None
+            except (OSError, json.JSONDecodeError):
+                existing = None  # 坏文件：按缺失处理，重写成最小元数据
+        minimal = minimal_metadata(platform, version, preview)
+        payload = minimal if force_minimal or existing is None else merge_minimal(existing, minimal)
+        if existing == payload:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
-            json.dumps(minimal_metadata(platform, version, preview), ensure_ascii=False, indent=2) + "\n",
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
             newline="\n",
         )
@@ -148,9 +185,18 @@ def sync(check: bool, overwrite: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="同步 per-version 元数据")
     parser.add_argument("--check", action="store_true", help="只检查元数据是否齐全且字段有效")
-    parser.add_argument("--overwrite", action="store_true", help="覆盖已有文件")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="补齐已有文件缺失的字段（保留 sha1/size_in_bytes/date 等已有值）",
+    )
+    parser.add_argument(
+        "--force-minimal",
+        action="store_true",
+        help="用最小字段整份重写已有文件（会丢掉摘要等字段，慎用）",
+    )
     args = parser.parse_args(argv)
-    return sync(args.check, args.overwrite)
+    return sync(args.check, args.overwrite or args.force_minimal, args.force_minimal)
 
 
 if __name__ == "__main__":

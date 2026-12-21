@@ -1,6 +1,8 @@
 """scripts/sync_metadata.py 的单元测试。"""
 
+import contextlib
 import importlib.util
+import io
 import json
 import pathlib
 import tempfile
@@ -13,6 +15,26 @@ spec.loader.exec_module(mod)
 
 
 class TestSyncMetadata(unittest.TestCase):
+    @contextlib.contextmanager
+    def _rooted_at(self, root):
+        old_root, old_versions = mod.ROOT, mod.VERSIONS_FILE
+        mod.ROOT = root
+        mod.VERSIONS_FILE = root / "versions.json"
+        try:
+            yield
+        finally:
+            mod.ROOT = old_root
+            mod.VERSIONS_FILE = old_versions
+
+    def _written(self, **kwargs) -> int:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(mod.sync(**kwargs), 0)
+        for line in buf.getvalue().splitlines():
+            if line.startswith("已写入 "):
+                return int(line.split()[1])
+        self.fail(f"未找到写入计数: {buf.getvalue()!r}")
+
     def _manifest(self):
         return {
             "schema": 2,
@@ -100,6 +122,66 @@ class TestSyncMetadata(unittest.TestCase):
             finally:
                 mod.ROOT = old_root
                 mod.VERSIONS_FILE = old_versions
+
+
+    def test_overwrite_keeps_summary_and_repairs_derived_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "versions.json").write_text(json.dumps(self._manifest()), encoding="utf-8")
+            with self._rooted_at(root):
+                mod.sync(check=False, overwrite=False)
+                for platform in ("windows", "linux"):
+                    target = root / platform / "1.0.0.1.json"
+                    target.write_text(
+                        json.dumps(
+                            {
+                                "version": "9.9.9.9",          # 与目录不符
+                                "platform": "linux",           # 平台错
+                                "download_url": "http://old/1.0.0.1.zip",  # 非 https
+                                "sha1": "a" * 40,
+                                "size_in_bytes": 123,
+                                "date": "2026-01-01",
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
+                self.assertEqual(mod.sync(check=True, overwrite=False), 1)
+
+                self.assertEqual(self._written(check=False, overwrite=True), 2)
+                for platform in ("windows", "linux"):
+                    data = json.loads((root / platform / "1.0.0.1.json").read_text(encoding="utf-8"))
+                    self.assertEqual(data["version"], "1.0.0.1")
+                    self.assertEqual(data["platform"], platform)
+                    self.assertNotIn("type", data)  # 可选字段不补，避免 800+ 文件的噪声 diff
+                    self.assertEqual(data["sha1"], "a" * 40)         # 摘要保留
+                    self.assertEqual(data["size_in_bytes"], 123)
+                    self.assertEqual(data["date"], "2026-01-01")
+                    self.assertIn("bedrock-server-1.0.0.1.zip", data["download_url"])
+                    self.assertTrue(data["download_url"].startswith("https://"))
+                self.assertEqual(mod.sync(check=True, overwrite=False), 0)
+
+    def test_overwrite_is_noop_when_nothing_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "versions.json").write_text(json.dumps(self._manifest()), encoding="utf-8")
+            with self._rooted_at(root):
+                self.assertEqual(self._written(check=False, overwrite=False), 2)
+                self.assertEqual(self._written(check=False, overwrite=True), 0)
+
+    def test_force_minimal_drops_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "versions.json").write_text(json.dumps(self._manifest()), encoding="utf-8")
+            with self._rooted_at(root):
+                mod.sync(check=False, overwrite=False)
+                target = root / "windows" / "1.0.0.1.json"
+                data = json.loads(target.read_text(encoding="utf-8"))
+                data.update({"sha1": "a" * 40, "size_in_bytes": 123})
+                target.write_text(json.dumps(data), encoding="utf-8")
+
+                self.assertEqual(self._written(check=False, overwrite=False, force_minimal=True), 1)
+                trimmed = json.loads(target.read_text(encoding="utf-8"))
+                self.assertEqual(set(trimmed), {"version", "platform", "type", "download_url"})
 
 
 if __name__ == "__main__":

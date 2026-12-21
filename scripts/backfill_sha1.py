@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import random
 import sys
 import time
 import urllib.error
@@ -106,16 +107,16 @@ def verify_sample(count: int) -> int:
     if not rows:
         print("没有可用于抽查的摘要", file=sys.stderr)
         return 1
-    step = max(1, len(rows) // max(1, count))
-    sample = rows[::step][:count]
-    failures = 0
+    sample = random.sample(rows, min(max(1, count), len(rows)))
+    mismatches = 0
+    download_failures = 0
     for platform, version, path, data, url in sample:
         print(f"抽查 {platform} {version} <- {url}")
         try:
             sha1, size = _download_sha1(url)
         except Exception as exc:  # noqa: BLE001
             print(f"  下载失败: {exc}", file=sys.stderr)
-            failures += 1
+            download_failures += 1
             continue
         if sha1 != data.get("sha1") or size != data.get("size_in_bytes"):
             print(
@@ -123,11 +124,16 @@ def verify_sample(count: int) -> int:
                 f"实际 sha1={sha1} size={size}",
                 file=sys.stderr,
             )
-            failures += 1
+            mismatches += 1
         else:
             print(f"  一致: sha1={sha1} size={size}")
-    print(f"抽查 {len(sample)} 个，失败 {failures} 个")
-    return 1 if failures else 0
+    print(f"抽查 {len(sample)} 个：不一致 {mismatches} 个，下载失败 {download_failures} 个")
+    if mismatches:
+        return 1
+    if download_failures == len(sample):
+        print("所有抽查样本都下载失败：检查网络或官方 CDN 是否可用", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

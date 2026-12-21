@@ -9,8 +9,8 @@ on:
         default: false
       limit:
         description: "最多成功补全多少个（0 表示不限）"
-        type: string
-        default: "0"
+        type: number
+        default: 0
 
 permissions:
   contents: write
@@ -34,13 +34,22 @@ jobs:
 
       - name: 从官方 CDN 计算缺失摘要
         continue-on-error: true
+        env:
+          CURRENT_ONLY: ${{ inputs.current_only }}
+          LIMIT: ${{ inputs.limit }}
         run: |
+          case "$LIMIT" in
+            ''|*[!0-9]*)
+              echo "limit 必须是非负整数，收到: $LIMIT" >&2
+              exit 1
+              ;;
+          esac
           args=""
-          if [ "${{ inputs.current_only }}" = "true" ]; then
+          if [ "$CURRENT_ONLY" = "true" ]; then
             args="$args --current-only"
           fi
-          if [ "${{ inputs.limit }}" != "0" ]; then
-            args="$args --limit ${{ inputs.limit }}"
+          if [ "$LIMIT" != "0" ]; then
+            args="$args --limit $LIMIT"
           fi
           python scripts/backfill_sha1.py $args
 

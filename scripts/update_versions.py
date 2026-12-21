@@ -120,7 +120,11 @@ def discover_versions() -> dict:
         if "stable" not in found[platform]:
             raise ManifestError(f"links API 未返回 {platform} 稳定版下载链接")
         if "preview" not in found[platform]:
-            print(f"提示: links API 本次未返回 {platform} 预览版，当前 preview 将被清空", file=sys.stderr)
+            print(
+                f"提示: links API 本次未返回 {platform} 预览版；保留当前 preview，"
+                f"连续缺失超过 {PREVIEW_CLEAR_AFTER_SECONDS // 3600} 小时才清空",
+                file=sys.stderr,
+            )
     return found
 
 
@@ -298,10 +302,15 @@ def validate_manifest(manifest: dict) -> None:
 def write_manifest(manifest: dict, path: pathlib.Path = VERSIONS_FILE) -> None:
     text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        mode = path.stat().st_mode & 0o777
+    except OSError:
+        mode = 0o644
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
+        os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
         try:

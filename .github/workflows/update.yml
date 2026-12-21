@@ -28,10 +28,19 @@ jobs:
           python-version: "3.12"
 
       - name: 更新 versions.json
+        id: update
         run: python scripts/update_versions.py
 
-      - name: 提交清单变更（不等摘要）
+      - name: 门禁：清单与元数据自检（失败则不提交）
+        id: gate
         run: |
+          python scripts/update_versions.py --check
+          python scripts/sync_metadata.py --check
+
+      - name: 提交清单变更（不等摘要）
+        id: commit_manifest
+        run: |
+          echo "pushed=false" >> "$GITHUB_OUTPUT"
           if [ -z "$(git status --porcelain -- versions.json windows windows_preview linux linux_preview)" ]; then
             echo "清单无变化，跳过提交"
             exit 0
@@ -42,6 +51,7 @@ jobs:
           git commit -m "chore: 更新 BDS 版本清单"
           for attempt in 1 2 3; do
             if git push; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "push 失败（第 ${attempt} 次），尝试 rebase 后重试"
@@ -56,6 +66,12 @@ jobs:
         if: vars.SKIP_SHA1_BACKFILL != 'true'
         continue-on-error: true
         run: python scripts/backfill_sha1.py --current-only
+
+      - name: 门禁：摘要写回后再校验（失败则不提交摘要）
+        if: steps.backfill.outcome == 'success'
+        run: |
+          python scripts/update_versions.py --check
+          python scripts/sync_metadata.py --check
 
       - name: 提交摘要变更
         if: steps.backfill.outcome == 'success'
@@ -88,13 +104,28 @@ jobs:
             echo "版本列表不受影响；请稍后手动运行 **Backfill SHA1** 工作流补当前版本摘要。"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 失败摘要
+      - name: 失败摘要（含被拦下的改动）
         if: failure()
         run: |
           {
-            echo "## 版本清单更新失败"
+            echo "## 状态：${{ steps.commit_manifest.outputs.pushed == 'true' && '清单已提交，后续步骤失败' || '本次未提交任何改动' }}"
             echo ""
-            echo "请检查 Actions 日志；常见原因：官方 API 不可用、分支保护阻止 push。"
+            echo "失败步骤：${{ steps.gate.outcome == 'failure' && '提交前门禁' || '更新、回填或提交' }}"
             echo ""
-            echo "- 运行：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "### 被拦下的文件（git status）"
+            echo '```'
+            git status --porcelain -- versions.json windows windows_preview linux linux_preview || true
+            echo '```'
+            echo ""
+            echo "### 清单校验"
+            echo '```'
+            python scripts/update_versions.py --check 2>&1 | tail -20 || true
+            echo '```'
+            echo ""
+            echo "### 元数据校验"
+            echo '```'
+            python scripts/sync_metadata.py --check 2>&1 | tail -40 || true
+            echo '```'
+            echo ""
+            echo "下一小时的定时触发会自动重试；运行：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } >> "$GITHUB_STEP_SUMMARY"
