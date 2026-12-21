@@ -105,8 +105,10 @@ python scripts/sync_metadata.py --check  # 校验存在性与字段
 需要修复已有文件时用 `--overwrite`：它**只补缺失字段**，并把 `version` /
 `platform` 按目录重写、把非 https 的 `download_url` 换回 CDN 模板，已有的
 `sha1` / `size_in_bytes` / `date` 等采集型字段一律保留。确实要用最小字段整份
-重写（会丢掉摘要）时才用 `--force-minimal`。`type` 属于可选字段，历史文件没有
-也不补，避免一次覆盖产生几百个文件的纯噪声 diff。
+重写（会丢掉摘要）时才用 `--force-minimal`。
+
+文件里不含 `type` 字段：stable / preview 由所在目录（`windows` 与
+`windows_preview`）表达，消费端也不读它。
 
 日常更新会先提交版本清单，再尝试为当前 stable/preview 回填摘要；摘要回填失败
 不会阻断清单提交，只会写一条提示。`scripts/backfill_sha1.py` 从官方 CDN 下载缺失
@@ -130,7 +132,12 @@ python scripts/backfill_sha1.py --current-only  # 只补当前 stable/preview
 python scripts/backfill_sha1.py --verify-sample 1  # 重下一次，核对 sha1/size 与官方包一致
 ```
 
-也可以在 Actions 手动运行 **Backfill SHA1** 工作流；它会把结果直接提交回 main。
+**全量补全请在本地跑**：清单现在有 819 个版本，平均包大小约 66 MB，全部重下一次
+是 **50 GB 以上**，GitHub 托管 runner 的 job 上限是 6 小时，跑不完。线上只用
+**Backfill SHA1** 工作流分批补：把 `limit` 设成一个批次能完成的数量（例如 100），
+跑完再触发下一批，`0` 表示不限（等于交给 job 超时）。工作流会把结果直接提交回
+main，所以每批之间不用手工搬运。
+
 每日 **SHA1 coverage** 工作流会检查全量覆盖，并随机抽取 1 个版本重新下载核对。
 `--verify-sample N` 每次随机抽样：只有 `sha1` / `size_in_bytes` 与实际包**不一致**
 才返回非零；单个样本下载失败只记为警告，全部样本都下载失败才判失败，避免官方

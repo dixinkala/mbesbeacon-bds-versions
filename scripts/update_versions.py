@@ -328,7 +328,6 @@ def write_current_metadata(manifest: dict, discovered: dict, root: pathlib.Path 
             payload = {
                 "version": version,
                 "platform": platform,
-                "type": "preview" if preview else "stable",
                 "download_url": download_url,
             }
             atomic_write_text(target, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")

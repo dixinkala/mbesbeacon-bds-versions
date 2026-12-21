@@ -57,7 +57,6 @@ def minimal_metadata(platform: str, version: str, preview: bool) -> dict:
     return {
         "version": version,
         "platform": platform,
-        "type": "preview" if preview else "stable",
         "download_url": download_url,
     }
 
@@ -88,9 +87,6 @@ def metadata_problems(path: pathlib.Path, platform: str, version: str) -> list[s
 
 
 DERIVED_KEYS = ("version", "platform")
-# 只有新生成的文件才写 type；历史文件没有也不补，避免一次 --overwrite 产生
-# 800+ 个文件的纯噪声 diff。消费端不读这个字段。
-OPTIONAL_KEYS = ("type",)
 
 
 def merge_minimal(existing: dict, minimal: dict) -> dict:
@@ -98,12 +94,13 @@ def merge_minimal(existing: dict, minimal: dict) -> dict:
 
     ``version`` / ``platform`` 由目录与清单决定，直接重写；``download_url`` 只在
     缺失或不是 https 时替换为 CDN 模板，避免覆盖手写的可用地址；``sha1`` /
-    ``size_in_bytes`` / ``date`` 等字段一律保留；``type`` 属于可选字段，不补。
+    ``size_in_bytes`` / ``date`` 等字段一律保留。
+
+    文件里不出现 ``type`` 字段：stable / preview 由所在目录（``windows`` 与
+    ``windows_preview``）表达，消费端也不读它。历史文件里若有残留，保持原样。
     """
     merged = dict(existing)
     for key, value in minimal.items():
-        if key in OPTIONAL_KEYS and key not in merged:
-            continue
         merged.setdefault(key, value)
     for key in DERIVED_KEYS:
         merged[key] = minimal[key]
