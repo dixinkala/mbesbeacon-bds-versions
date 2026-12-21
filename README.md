@@ -102,11 +102,21 @@ python scripts/sync_metadata.py          # 为缺失文件补最小元数据
 python scripts/sync_metadata.py --check  # 校验存在性与字段
 ```
 
+需要修复已有文件时用 `--overwrite`：它**只补缺失字段**，并把 `version` /
+`platform` 按目录重写、把非 https 的 `download_url` 换回 CDN 模板，已有的
+`sha1` / `size_in_bytes` / `date` 等采集型字段一律保留。确实要用最小字段整份
+重写（会丢掉摘要）时才用 `--force-minimal`。`type` 属于可选字段，历史文件没有
+也不补，避免一次覆盖产生几百个文件的纯噪声 diff。
+
 日常更新会先提交版本清单，再尝试为当前 stable/preview 回填摘要；摘要回填失败
 不会阻断清单提交，只会写一条提示。`scripts/backfill_sha1.py` 从官方 CDN 下载缺失
 版本的 ZIP 并计算 `sha1` / `size_in_bytes`，不依赖任何外部清单仓库。`--check`
 除文件存在性外还会校验 `version`、`platform`、`download_url` 及 `sha1` /
 `size_in_bytes` 的格式；CI 的摘要检查是提示性质，不阻断清单更新。
+
+清单提交前会先跑一遍 `update_versions.py --check` 与 `sync_metadata.py --check`：
+任一失败则**本次不提交**，工作流标红并在 Step Summary 里列出被拦下的文件和两条
+校验输出；下一次定时触发会自动重试，修好即恢复。
 
 如果不想让 Actions 下载 ZIP，可在仓库 Variables 设置 `SKIP_SHA1_BACKFILL=true`，
 改为发布后手动运行 **Backfill SHA1** 工作流或本地 `backfill_sha1.py --current-only`。
@@ -121,7 +131,10 @@ python scripts/backfill_sha1.py --verify-sample 1  # 重下一次，核对 sha1/
 ```
 
 也可以在 Actions 手动运行 **Backfill SHA1** 工作流；它会把结果直接提交回 main。
-每日 **SHA1 coverage** 工作流会检查全量覆盖，并重新下载 1 个版本核对摘要值与实际包一致。
+每日 **SHA1 coverage** 工作流会检查全量覆盖，并随机抽取 1 个版本重新下载核对。
+`--verify-sample N` 每次随机抽样：只有 `sha1` / `size_in_bytes` 与实际包**不一致**
+才返回非零；单个样本下载失败只记为警告，全部样本都下载失败才判失败，避免官方
+CDN 的瞬时故障把流水线刷红。
 
 ### 重新播种
 
