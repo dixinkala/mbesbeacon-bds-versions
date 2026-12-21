@@ -49,7 +49,14 @@ class TestSyncMetadata(unittest.TestCase):
     def test_minimal_metadata_uses_preview_path(self):
         meta = mod.minimal_metadata("windows", "1.2.3.4", True)
         self.assertIn("bin-win-preview", meta["download_url"])
-        self.assertEqual(meta["type"], "preview")
+        # stable / preview 由目录表达，文件里不再写 type
+        self.assertEqual(set(meta), {"version", "platform", "download_url"})
+
+    def test_merge_minimal_keeps_existing_type_but_never_adds_it(self):
+        with_type = mod.merge_minimal({"type": "stable"}, mod.minimal_metadata("windows", "1.0.0.1", False))
+        self.assertEqual(with_type["type"], "stable")  # 历史残留保持原样，不主动删除
+        without_type = mod.merge_minimal({}, mod.minimal_metadata("windows", "1.0.0.1", False))
+        self.assertNotIn("type", without_type)
 
     def test_sync_writes_minimal_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -154,7 +161,7 @@ class TestSyncMetadata(unittest.TestCase):
                     data = json.loads((root / platform / "1.0.0.1.json").read_text(encoding="utf-8"))
                     self.assertEqual(data["version"], "1.0.0.1")
                     self.assertEqual(data["platform"], platform)
-                    self.assertNotIn("type", data)  # 可选字段不补，避免 800+ 文件的噪声 diff
+                    self.assertNotIn("type", data)  # 目录已表达 stable/preview，不写冗余字段
                     self.assertEqual(data["sha1"], "a" * 40)         # 摘要保留
                     self.assertEqual(data["size_in_bytes"], 123)
                     self.assertEqual(data["date"], "2026-01-01")
@@ -183,7 +190,7 @@ class TestSyncMetadata(unittest.TestCase):
 
                 self.assertEqual(self._written(check=False, overwrite=False, force_minimal=True), 1)
                 trimmed = json.loads(target.read_text(encoding="utf-8"))
-                self.assertEqual(set(trimmed), {"version", "platform", "type", "download_url"})
+                self.assertEqual(set(trimmed), {"version", "platform", "download_url"})
 
 
 if __name__ == "__main__":

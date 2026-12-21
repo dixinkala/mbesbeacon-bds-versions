@@ -192,6 +192,15 @@ class TestWriteLoad(unittest.TestCase):
             self.assertEqual(mod.write_current_metadata(manifest, discovered, root=root), 4)
             self.assertTrue((root / "windows" / "1.0.0.1.json").is_file())
             self.assertTrue((root / "windows_preview" / "1.1.0.1.json").is_file())
+            # 与 sync_metadata 生成的最小元数据保持同一字段集（不含 type）
+            for path in (
+                root / "windows" / "1.0.0.1.json",
+                root / "windows_preview" / "1.1.0.1.json",
+                root / "linux" / "1.0.0.1.json",
+                root / "linux_preview" / "1.1.0.1.json",
+            ):
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(set(payload), {"version", "platform", "download_url"})
             self.assertEqual(mod.write_current_metadata(manifest, discovered, root=root), 0)
 
 

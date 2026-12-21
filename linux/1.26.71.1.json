@@ -1,7 +1,6 @@
 {
   "version": "1.26.71.1",
   "platform": "linux",
-  "type": "stable",
   "download_url": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.26.71.1.zip",
   "sha1": "12f24a06d0ffb0e6d21fe1758bfb056821e9fdf3",
   "size_in_bytes": 102077898
