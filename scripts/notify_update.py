@@ -91,6 +91,15 @@ def already_notified(comments, sha):
     return False
 
 
+def count_parents(rev_list_output):
+    """统计 `git rev-list --parents -n 1` 的父提交数量。
+
+    0 = 浅克隆里父提交不可用（按根提交处理），2+ = 合并提交；两种情况都不该
+    拿来做「改动目录」，否则会把整棵树都算成改动。
+    """
+    return max(len((rev_list_output or "").split()) - 1, 0)
+
+
 def git_output(args, root=ROOT):
     try:
         done = subprocess.run(
@@ -197,9 +206,8 @@ def main(argv=None):
     pointers = load_pointers(manifest)
     sha = args.commit or git_output(["rev-parse", "HEAD"])
     dirs = []
-    if sha:
-        # --first-parent：合并提交也能列出相对第一个父提交的改动
-        listing = git_output(["show", "--first-parent", "--name-only", "--format=", sha])
+    if sha and count_parents(git_output(["rev-list", "--parents", "-n", "1", sha])) == 1:
+        listing = git_output(["show", "--name-only", "--format=", sha])
         dirs = changed_dirs(listing.splitlines())
     owner = args.owner or args.repo.split("/")[0]
     body = build_body(pointers, dirs, sha, args.repo, owner, args.run_url or None)
