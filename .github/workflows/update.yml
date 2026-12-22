@@ -5,9 +5,15 @@ on:
     # 每日兜底；每小时更新由 Cloudflare Worker 触发 workflow_dispatch
     - cron: "17 4 * * *"
   workflow_dispatch:
+    inputs:
+      notify_test:
+        description: "只发一条测试通知（清单未变也发）"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: update-versions
@@ -60,6 +66,18 @@ jobs:
           done
           echo "push 连续失败 3 次" >&2
           exit 1
+
+      - name: 通知仓库 owner（清单已更新）
+        # 通知失败不影响已完成的提交；GitHub 已停发 push 邮件，这里靠 issue 评论 + @ 提醒
+        if: (steps.commit_manifest.outputs.pushed == 'true' || inputs.notify_test) && vars.SKIP_NOTIFY != 'true'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/notify_update.py \
+            --commit "$(git rev-parse HEAD)" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            ${{ inputs.notify_test && '--force' || '' }}
 
       - name: 回填当前版本摘要
         id: backfill

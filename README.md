@@ -13,6 +13,7 @@ MbesBeacon 使用的 **Minecraft 基岩版专用服务器（BDS）版本清单**
 | `windows/`、`windows_preview/`、`linux/`、`linux_preview/` | 每版本元数据（含 `download_url`、`sha1`、`size_in_bytes` 等） |
 | [`scripts/update_versions.py`](scripts/update_versions.py) | 更新/校验脚本，仅用标准库 |
 | [`scripts/sync_metadata.py`](scripts/sync_metadata.py) | 回填/校验 per-version 元数据 |
+| [`scripts/notify_update.py`](scripts/notify_update.py) | 清单提交后发 GitHub 通知（issue 评论 + @ owner） |
 | `.github/workflows/update.yml` | 定时 + 手动触发，拉官方接口并提交 |
 | `.github/workflows/validate.yml` | push / PR 时校验结构、排序与元数据 |
 | [`cloudflare-worker/`](cloudflare-worker/) | 外部每小时触发器：先比对官方版本，有变化才触发更新（GitHub schedule 被限流时使用） |
@@ -122,6 +123,22 @@ python scripts/sync_metadata.py --check  # 校验存在性与字段
 
 如果不想让 Actions 下载 ZIP，可在仓库 Variables 设置 `SKIP_SHA1_BACKFILL=true`，
 改为发布后手动运行 **Backfill SHA1** 工作流或本地 `backfill_sha1.py --current-only`。
+
+### 更新通知
+
+GitHub 已于 2026-10-15 停止发送仓库 push 事件的邮件通知，Watch 仓库不再能收到
+「清单被提交」的提醒。所以清单提交成功后，`update.yml` 会运行
+`scripts/notify_update.py`：
+
+- 在固定标题的 issue「版本清单更新通知（自动）」下追加一条评论，正文列出四个
+  指针、提交链接、运行链接和改动目录
+- 该 issue 始终指派给仓库 owner，评论里也 @ owner，因此会进 GitHub 通知中心，
+  并按个人通知设置发邮件（issue 被关闭则下次自动重开）
+- 同一提交的短 sha 已出现过的评论会跳过，重跑不会刷屏
+
+不想收到通知时，在仓库 Variables 里设置 `SKIP_NOTIFY=true` 即可跳过这一步（改回
+`false` 或删掉该变量就恢复）。想先验证通知能到，手动触发 **Update version manifest**
+并勾选 `notify_test`，会忽略去重立刻发一条。
 
 补全历史摘要：
 
