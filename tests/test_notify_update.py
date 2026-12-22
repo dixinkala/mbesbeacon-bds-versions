@@ -92,6 +92,20 @@ class TestAlreadyNotified(unittest.TestCase):
         self.assertFalse(mod.already_notified([{"body": "任何内容"}], ""))
 
 
+class TestCountParents(unittest.TestCase):
+    def test_normal_commit(self):
+        self.assertEqual(mod.count_parents("abc123 def456"), 1)
+
+    def test_merge_commit(self):
+        self.assertEqual(mod.count_parents("abc123 def456 789abc"), 2)
+
+    def test_shallow_or_missing_parent(self):
+        self.assertEqual(mod.count_parents("abc123"), 0)
+
+    def test_empty_output(self):
+        self.assertEqual(mod.count_parents(""), 0)
+
+
 class TestManifestPaths(unittest.TestCase):
     def test_manifest_paths_cover_all_dirs(self):
         self.assertEqual(
